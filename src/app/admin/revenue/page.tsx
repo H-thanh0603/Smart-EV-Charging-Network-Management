@@ -41,7 +41,7 @@ export default function AdminRevenuePage() {
             <p className="text-xs opacity-80 uppercase tracking-wider">Tổng năng lượng</p>
             <p className="text-3xl font-bold mt-1">{stats?.totalEnergy.toFixed(1)} kWh</p>
           </div>
-          <div className="card p-6 bg-gradient-to-br from-purple-500 to-pink-600 text-white">
+          <div className="card p-6 bg-gradient-to-br from-amber-500 to-orange-600 text-white">
             <p className="text-xs opacity-80 uppercase tracking-wider">Tổng phiên</p>
             <p className="text-3xl font-bold mt-1">{stats?.totalSessions}</p>
           </div>

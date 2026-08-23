@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import AppShell from "@/components/AppShell";
+import { Icon } from "@/components/ui/Icon";
 
 const LIMIT = 20;
 
@@ -12,58 +13,129 @@ export default function NotificationsPage() {
   const pageRef = useRef(1);
 
   async function load(p = 1, append = false) {
-    const res = await fetch(`/api/notifications?page=${p}&limit=${LIMIT}`);
-    const d = await res.json();
-    setList(prev => append ? [...prev, ...d.items] : d.items);
-    setTotal(d.total); pageRef.current = p; setLoading(false);
+    try {
+      const res = await fetch(`/api/notifications?page=${p}&limit=${LIMIT}`);
+      const d = await res.json();
+      setList((prev) => (append ? [...prev, ...d.items] : d.items || []));
+      setTotal(d.total || 0);
+      pageRef.current = p;
+    } catch {}
+    setLoading(false);
   }
 
-  useEffect(() => { load(); }, []);
+  useEffect(() => {
+    load();
+  }, []);
 
   async function markRead(id: string) {
-    await fetch(`/api/notifications/${id}/read`, { method: "POST" });
-    setList(prev => prev.map(n => n.id === id ? { ...n, read: true } : n));
+    try {
+      await fetch(`/api/notifications/${id}/read`, { method: "POST" });
+      setList((prev) => prev.map((n) => (n.id === id ? { ...n, read: true } : n)));
+    } catch {}
   }
 
-  const fmt = (t: string) => new Date(t).toLocaleString("vi-VN");
-  const unread = list.filter(n => !n.read).length;
+  const fmt = (t: string) =>
+    new Date(t).toLocaleString("vi-VN", {
+      dateStyle: "short",
+      timeStyle: "short",
+    });
+  const unread = list.filter((n) => !n.read).length;
 
   return (
-    <AppShell title="Thông báo">
-      <div className="max-w-2xl mx-auto">
-        <div className="flex justify-between items-center mb-6">
+    <AppShell title="Trung tâm thông báo">
+      <div className="max-w-2xl mx-auto space-y-6">
+        {/* Header Title */}
+        <div className="flex items-center justify-between">
           <div>
-            <h2 className="text-2xl font-bold text-slate-800">Thông báo</h2>
-            <p className="text-sm text-slate-500 mt-1">{unread > 0 ? `${unread} chưa đọc` : "Tất cả đã đọc"}</p>
+            <h2 className="text-2xl font-extrabold font-display tracking-tight flex items-center gap-2.5">
+              <Icon name="bell" className="w-6 h-6 text-emerald-600 dark:text-emerald-400" />
+              <span>Thông báo & Cảnh báo</span>
+            </h2>
+            <p className="text-xs sm:text-sm text-muted mt-0.5">
+              {unread > 0 ? `Bạn có ${unread} thông báo mới chưa đọc` : "Tất cả thông báo đã được đọc"}
+            </p>
           </div>
+          {unread > 0 && (
+            <span className="badge-emerald text-xs font-bold animate-pulse">
+              {unread} tin mới
+            </span>
+          )}
         </div>
 
-        {loading ? <div className="skeleton h-32"></div> : list.length === 0 ? (
-          <div className="card p-12 text-center">
-            <div className="text-5xl mb-3">🔔</div>
-            <p className="font-medium text-slate-700">Chưa có thông báo</p>
+        {/* Notifications List */}
+        {loading ? (
+          <div className="space-y-3">
+            {[1, 2, 3].map((i) => (
+              <div key={i} className="skeleton h-24 rounded-2xl"></div>
+            ))}
+          </div>
+        ) : list.length === 0 ? (
+          <div className="card p-12 text-center space-y-3">
+            <Icon name="bell" className="w-12 h-12 mx-auto text-muted opacity-40" />
+            <p className="font-bold text-base font-display">Không có thông báo mới</p>
+            <p className="text-xs text-muted max-w-xs mx-auto">
+              Các cập nhật về phiên sạc, nhắc lịch hẹn và khuyến mãi sẽ xuất hiện ở đây.
+            </p>
           </div>
         ) : (
-          <div className="space-y-2">
-            {list.map(n => (
-              <div key={n.id} onClick={() => !n.read && markRead(n.id)}
-                className={`card p-4 cursor-pointer transition ${n.read ? "opacity-70" : "border-l-4 border-l-emerald-500"}`}>
-                <div className="flex justify-between items-start gap-3 mb-1">
-                  <span className={n.type === "ALERT" ? "badge-red" : n.type === "WARNING" ? "badge-yellow" : "badge-blue"}>
-                    {n.type}
-                  </span>
-                  {!n.read && <span className="w-2 h-2 bg-emerald-500 rounded-full mt-1"></span>}
+          <div className="space-y-3">
+            {list.map((n) => {
+              const isUnread = !n.read;
+              const isAlert = n.type === "ALERT";
+              const isWarning = n.type === "WARNING";
+
+              return (
+                <div
+                  key={n.id}
+                  onClick={() => isUnread && markRead(n.id)}
+                  className={`card p-4 sm:p-5 transition-all cursor-pointer border-2 ${
+                    isUnread
+                      ? "border-emerald-500/40 bg-emerald-50/20 dark:bg-emerald-950/20 shadow-sm"
+                      : "opacity-80 hover:opacity-100"
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-3 mb-2">
+                    <div className="flex items-center gap-2">
+                      <span
+                        className={
+                          isAlert ? "badge-red text-[10px]" : isWarning ? "badge-yellow text-[10px]" : "badge-cyan text-[10px]"
+                        }
+                      >
+                        {n.type === "ALERT" ? "Khẩn cấp" : n.type === "WARNING" ? "Cảnh báo" : "Hệ thống"}
+                      </span>
+                      {isUnread && <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>}
+                    </div>
+                    <span className="text-[11px] text-muted font-mono">{fmt(n.createdAt)}</span>
+                  </div>
+
+                  <h3 className="font-bold text-sm font-display text-slate-900 dark:text-slate-100">
+                    {n.title}
+                  </h3>
+                  <p className="text-xs text-muted mt-1 leading-relaxed">{n.message}</p>
+
+                  {n.link && (
+                    <div className="pt-2 mt-2 border-t flex justify-end" style={{ borderColor: "var(--border)" }}>
+                      <Link
+                        href={n.link}
+                        className="text-xs font-bold text-emerald-600 dark:text-emerald-400 hover:underline flex items-center gap-1"
+                      >
+                        <span>Xem chi tiết</span>
+                        <Icon name="arrowright" className="w-3.5 h-3.5" />
+                      </Link>
+                    </div>
+                  )}
                 </div>
-                <h3 className="font-medium text-slate-800">{n.title}</h3>
-                <p className="text-sm text-slate-600 mt-1">{n.message}</p>
-                <div className="flex justify-between items-center mt-2">
-                  <p className="text-xs text-slate-400">{fmt(n.createdAt)}</p>
-                  {n.link && <Link href={n.link} className="text-xs text-emerald-600 hover:underline">Xem chi tiết →</Link>}
-                </div>
-              </div>
-            ))}
+              );
+            })}
+
             {list.length < total && (
-              <button onClick={() => load(pageRef.current + 1, true)} className="btn-secondary w-full">Tải thêm</button>
+              <button
+                onClick={() => load(pageRef.current + 1, true)}
+                className="btn-secondary w-full text-xs font-bold !py-3 justify-center"
+              >
+                <span>Tải thêm thông báo cũ</span>
+                <Icon name="chevrondown" className="w-4 h-4" />
+              </button>
             )}
           </div>
         )}

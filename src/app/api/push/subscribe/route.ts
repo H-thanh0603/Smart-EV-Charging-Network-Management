@@ -3,6 +3,8 @@ import { prisma } from "@/lib/prisma";
 import { verifyToken, getTokenFromRequest } from "@/lib/auth";
 import { VAPID_PUBLIC } from "@/lib/push";
 
+export const dynamic = "force-dynamic";
+
 export async function GET() {
   return NextResponse.json({ vapidPublicKey: VAPID_PUBLIC });
 }

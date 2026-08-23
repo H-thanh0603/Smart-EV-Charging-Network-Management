@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { verifyToken, getTokenFromRequest } from "@/lib/auth";
+export const dynamic = "force-dynamic";
 export async function GET() {
   const stations = await prisma.station.findMany({ include: { slots: { select: { id: true, status: true, connectorType: true, powerKw: true } } } });
   return NextResponse.json(stations);

@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { redis } from "@/lib/redis";
 
+export const dynamic = "force-dynamic";
+
 // Liveness + readiness: kiểm tra DB + Redis có phản hồi.
 export async function GET() {
   const checks: Record<string, "ok" | "down"> = {};

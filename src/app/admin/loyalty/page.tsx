@@ -18,7 +18,7 @@ export default function AdminLoyaltyPage() {
     BRONZE: "from-amber-600 to-orange-700",
     SILVER: "from-slate-400 to-slate-500",
     GOLD: "from-yellow-400 to-yellow-600",
-    PLATINUM: "from-purple-400 to-purple-600",
+    PLATINUM: "from-cyan-400 to-blue-600",
   };
 
   return (
