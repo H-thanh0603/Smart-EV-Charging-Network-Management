@@ -8,30 +8,38 @@ export async function POST(req: NextRequest) {
   const user = token ? verifyToken(token) : null;
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  const { points } = await req.json();
-  if (!points || points < 100 || points % 100 !== 0) {
+  const body = await req.json().catch(() => null);
+  const points = Number(body?.points);
+  if (!points || points < 100 || points % 100 !== 0 || !Number.isInteger(points)) {
     return NextResponse.json({ error: "Quy đổi tối thiểu 100 điểm, bội số 100" }, { status: 400 });
   }
 
   try {
   const result = await prisma.$transaction(async (tx: any) => {
-    const u = await tx.user.findUnique({ where: { id: user.id } });
-    if (!u || u.loyaltyPoints < points) throw new Error("INSUFFICIENT_POINTS");
+    // Claim 1 lần bằng conditional decrement: 2 request song song không thể cùng trừ
+    // (read-then-write thường bị race trên Postgres READ COMMITTED → điểm âm, double-spend)
+    const claimed = await tx.user.updateMany({
+      where: { id: user.id, loyaltyPoints: { gte: points } },
+      data: { loyaltyPoints: { decrement: points } },
+    });
+    if (claimed.count === 0) throw new Error("INSUFFICIENT_POINTS");
 
     const value = points * 100; // 100 pts = 10000 VND
 
-    // Deduct points
-    const newPoints = u.loyaltyPoints - points;
-    await tx.user.update({ where: { id: user.id }, data: { loyaltyPoints: newPoints } });
+    const freshUser = await tx.user.findUnique({ where: { id: user.id }, select: { loyaltyPoints: true } });
+    const newPoints = freshUser?.loyaltyPoints ?? 0;
     await tx.loyaltyTransaction.create({
       data: { userId: user.id, type: "REDEEM", points: -points, balance: newPoints, reason: `Quy đổi ${value.toLocaleString("vi-VN")} ₫ vào ví` }
     });
 
-    // Add to wallet
+    // Add to wallet (atomic increment — tránh lost update khi 2 redeem song song)
     let wallet = await tx.wallet.findUnique({ where: { userId: user.id } });
     if (!wallet) wallet = await tx.wallet.create({ data: { userId: user.id, balance: 0 } });
-    const newBalance = wallet.balance + value;
-    await tx.wallet.update({ where: { userId: user.id }, data: { balance: newBalance } });
+    const updatedWallet = await tx.wallet.update({
+      where: { userId: user.id },
+      data: { balance: { increment: value } },
+    });
+    const newBalance = updatedWallet.balance;
     await tx.walletTransaction.create({
       data: { userId: user.id, type: "REFUND", amount: value, balance: newBalance, note: `Quy đổi ${points} điểm thưởng` }
     });

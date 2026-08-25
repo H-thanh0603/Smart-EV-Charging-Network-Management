@@ -17,7 +17,7 @@ function esc(s: any) {
 export async function buildEinvoiceXml(invoiceId: string): Promise<{ xml: string; qr: string } | null> {
   const inv = await prisma.invoice.findUnique({
     where: { id: invoiceId },
-    include: { user: true, session: { include: { slot: { include: { station: true } } } } },
+    include: { user: { select: { name: true, email: true } }, session: { include: { slot: { include: { station: true } } } } },
   });
   if (!inv) return null;
 

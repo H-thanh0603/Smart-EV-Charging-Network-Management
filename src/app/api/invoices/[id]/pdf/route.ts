@@ -9,7 +9,11 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
 
   const inv = await prisma.invoice.findUnique({
     where: { id: params.id },
-    include: { user: true, session: { include: { slot: { include: { station: true } } } } }
+    // Chỉ select trường công khai — KHÔNG include user:true (sẽ leak password hash + reset token)
+    include: {
+      user: { select: { id: true, name: true, email: true, phone: true } },
+      session: { include: { slot: { include: { station: true } } } }
+    }
   });
   if (!inv || (inv.userId !== u.id && u.role !== "ADMIN")) return NextResponse.json({ error: "Not found" }, { status: 404 });
 

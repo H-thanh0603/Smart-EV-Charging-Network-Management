@@ -49,6 +49,20 @@ export const reservationSchema = z
   .refine((d) => d.endTime > d.startTime, {
     message: "endTime phải sau startTime",
     path: ["endTime"],
+  })
+  // Chống đặt lùi quá khứ (cho phép lệch 5 phút đồng hồ client/server)
+  .refine((d) => d.startTime.getTime() >= Date.now() - 5 * 60 * 1000, {
+    message: "Không thể đặt chỗ trong quá khứ",
+    path: ["startTime"],
+  })
+  // Chống squatting slot: 1 đặt chỗ tối đa 24h, và chỉ đặt trước tối đa 30 ngày
+  .refine((d) => d.endTime.getTime() - d.startTime.getTime() <= 24 * 3600 * 1000, {
+    message: "Thời lượng tối đa 24 giờ mỗi lần đặt",
+    path: ["endTime"],
+  })
+  .refine((d) => d.startTime.getTime() <= Date.now() + 30 * 24 * 3600 * 1000, {
+    message: "Chỉ được đặt trước tối đa 30 ngày",
+    path: ["startTime"],
   });
 
 export const walletTopupSchema = z.object({

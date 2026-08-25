@@ -9,6 +9,27 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
+    # Schema provider là postgresql — CI phải chạy Postgres thật (trước đây dùng
+    # file:.db của SQLite → prisma db push chắc chắn fail).
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: supabase_admin
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: ev_charging
+        ports:
+          - 54322:5432
+        options: >-
+          --health-cmd "pg_isready -U supabase_admin"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      # Trùng với DATABASE_URL hard-code trong npm test / pretest (localhost:54322)
+      DATABASE_URL: "postgresql://supabase_admin:postgres@localhost:54322/ev_charging?schema=public"
+      VNPAY_TMN_CODE: "CI_TEST_CODE"
+      VNPAY_HASH_SECRET: "ci_test_secret_for_tests_only"
     steps:
       - uses: actions/checkout@v4
 
@@ -24,16 +45,9 @@ jobs:
 
       - name: Create build DB
         run: npx prisma db push
-        env:
-          DATABASE_URL: "file:./prisma/ci.db"
 
       - name: Build
         run: npm run build
-        env:
-          DATABASE_URL: "file:./prisma/ci.db"
 
       - name: Test
         run: npm test
-        env:
-          VNPAY_TMN_CODE: "CI_TEST_CODE"
-          VNPAY_HASH_SECRET: "ci_test_secret_for_tests_only"
