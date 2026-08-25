@@ -1,10 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { verifyToken, getTokenFromRequest } from "@/lib/auth";
+import { getAuthUser } from "@/lib/auth";
+import { parseBody, recurringReservationSchema } from "@/lib/validation";
+
+// Trần số reservation tạo trong 1 request — chống DB-flooding DoS
+const MAX_GENERATED = 200;
+const MAX_SPAN_DAYS = 90;
 
 export async function GET(req: NextRequest) {
-  const token = getTokenFromRequest(req);
-  const user = token ? verifyToken(token) : null;
+  const user = await getAuthUser(req);
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const list = await prisma.recurringReservation.findMany({
@@ -15,36 +19,46 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const token = getTokenFromRequest(req);
-  const user = token ? verifyToken(token) : null;
+  const user = await getAuthUser(req);
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  const { slotId, daysOfWeek, startHour, endHour, startDate, endDate } = await req.json();
-  if (!slotId || !daysOfWeek || startHour == null || endHour == null) {
-    return NextResponse.json({ error: "Thiếu thông tin" }, { status: 400 });
+  // Zod: daysOfWeek phải là "0,1,2", giờ 0–23 với endHour > startHour, date hợp lệ
+  const parsed = await parseBody(req, recurringReservationSchema);
+  if (!parsed.ok) return parsed.response;
+  const { slotId, daysOfWeek, startHour, endHour, startDate } = parsed.data;
+
+  const slot = await prisma.slot.findUnique({ where: { id: slotId }, select: { id: true, status: true } });
+  if (!slot) return NextResponse.json({ error: "Slot không tồn tại" }, { status: 400 });
+
+  const start = startDate < new Date() ? new Date() : startDate;
+  let end = parsed.data.endDate ?? new Date(Date.now() + 28 * 86400000);
+  if (end <= start) return NextResponse.json({ error: "endDate phải sau startDate" }, { status: 400 });
+  const spanDays = Math.ceil((end.getTime() - start.getTime()) / 86400000);
+  if (spanDays > MAX_SPAN_DAYS) {
+    end = new Date(start.getTime() + MAX_SPAN_DAYS * 86400000);
   }
 
   const recurring = await prisma.recurringReservation.create({
     data: {
       userId: user.id, slotId, daysOfWeek,
       startHour, endHour,
-      startDate: new Date(startDate),
-      endDate: endDate ? new Date(endDate) : null,
+      startDate: start,
+      endDate: parsed.data.endDate ?? null,
       active: true
     }
   });
 
-  // Auto-create reservations for next 4 weeks
-  const days = daysOfWeek.split(",").map((d: string) => parseInt(d));
-  const start = new Date(startDate);
-  const end = endDate ? new Date(endDate) : new Date(Date.now() + 28 * 86400000);
-
+  // Auto-create reservations cho các ngày khớp daysOfWeek
+  const days = daysOfWeek.split(",").map(Number);
+  const created: string[] = [];
   for (let d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) {
+    if (created.length >= MAX_GENERATED) break;
     if (days.includes(d.getDay())) {
       const resStart = new Date(d); resStart.setHours(startHour, 0, 0, 0);
       const resEnd = new Date(d); resEnd.setHours(endHour, 0, 0, 0);
+      // Thêm CHECKED_IN vào tập trạng thái chặn — nhất quán với /api/reservations
       const conflict = await prisma.reservation.findFirst({
-        where: { slotId, status: { in: ["PENDING", "CONFIRMED"] },
+        where: { slotId, status: { in: ["PENDING", "CONFIRMED", "CHECKED_IN"] },
           OR: [
             { startTime: { lte: resStart }, endTime: { gt: resStart } },
             { startTime: { lt: resEnd }, endTime: { gte: resEnd } }
@@ -55,9 +69,10 @@ export async function POST(req: NextRequest) {
         await prisma.reservation.create({
           data: { userId: user.id, slotId, startTime: resStart, endTime: resEnd, status: "PENDING", recurringId: recurring.id }
         });
+        created.push(resStart.toISOString());
       }
     }
   }
 
-  return NextResponse.json(recurring);
+  return NextResponse.json({ ...recurring, generatedCount: created.length });
 }

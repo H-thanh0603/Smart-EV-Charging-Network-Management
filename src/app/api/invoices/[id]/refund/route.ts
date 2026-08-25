@@ -1,12 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { verifyToken, getTokenFromRequest } from "@/lib/auth";
+import { getAuthUser } from "@/lib/auth";
 
 // Hoàn tiền hóa đơn đã thanh toán về ví. Admin hoặc chủ hóa đơn.
 // Mỗi hóa đơn chỉ refund 1 lần (status PAID → REFUNDED).
 export async function POST(req: NextRequest, { params }: { params: { id: string } }) {
-  const token = getTokenFromRequest(req);
-  const u = token ? verifyToken(token) : null;
+  const u = await getAuthUser(req);
   if (!u) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const invoice = await prisma.invoice.findUnique({ where: { id: params.id } });

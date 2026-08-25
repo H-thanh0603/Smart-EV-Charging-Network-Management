@@ -1,11 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { verifyToken, getTokenFromRequest } from "@/lib/auth";
+import { getAuthUser } from "@/lib/auth";
 
 // 100 points = 10,000 VND
 export async function POST(req: NextRequest) {
-  const token = getTokenFromRequest(req);
-  const user = token ? verifyToken(token) : null;
+  const user = await getAuthUser(req);
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const body = await req.json().catch(() => null);

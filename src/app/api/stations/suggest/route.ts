@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { verifyToken, getTokenFromRequest } from "@/lib/auth";
+import { getAuthUser } from "@/lib/auth";
 
 function haversine(lat1: number, lon1: number, lat2: number, lon2: number) {
   const R = 6371;
@@ -11,8 +11,7 @@ function haversine(lat1: number, lon1: number, lat2: number, lon2: number) {
 }
 
 export async function GET(req: NextRequest) {
-  const token = getTokenFromRequest(req);
-  const u = token ? verifyToken(token) : null;
+  const u = await getAuthUser(req);
   if (!u) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const { searchParams } = new URL(req.url);

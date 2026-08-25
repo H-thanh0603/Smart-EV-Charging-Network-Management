@@ -1,10 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { verifyToken, getTokenFromRequest } from "@/lib/auth";
+import { getAuthUser } from "@/lib/auth";
 
 export async function GET(req: NextRequest, { params }: { params: { id: string } }) {
-  const token = getTokenFromRequest(req);
-  const u = token ? verifyToken(token) : null;
+  const u = await getAuthUser(req);
   if (!u) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const inv = await prisma.invoice.findUnique({

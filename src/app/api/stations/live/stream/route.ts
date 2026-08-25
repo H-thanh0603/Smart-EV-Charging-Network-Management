@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { verifyToken, getTokenFromRequest } from "@/lib/auth";
+import { getAuthUser } from "@/lib/auth";
 import { getLiveStations } from "@/lib/live";
 
 export const dynamic = "force-dynamic";
@@ -11,8 +11,7 @@ export const runtime = "nodejs";
  * + heartbeat định kỳ. Thay thế polling phía client.
  */
 export async function GET(req: NextRequest) {
-  const token = getTokenFromRequest(req);
-  const u = token ? verifyToken(token) : null;
+  const u = await getAuthUser(req);
   if (!u) return new Response("Unauthorized", { status: 401 });
 
   const encoder = new TextEncoder();

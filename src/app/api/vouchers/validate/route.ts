@@ -1,11 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import { verifyToken, getTokenFromRequest } from "@/lib/auth";
+import { getAuthUser } from "@/lib/auth";
 import { validateAndCalculate } from "@/lib/voucher";
 import { parseBody, voucherValidateSchema } from "@/lib/validation";
 
 export async function POST(req: NextRequest) {
-  const token = getTokenFromRequest(req);
-  const u = token ? verifyToken(token) : null;
+  const u = await getAuthUser(req);
   if (!u) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const parsed = await parseBody(req, voucherValidateSchema);
   if (!parsed.ok) return parsed.response;

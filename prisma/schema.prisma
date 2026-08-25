@@ -21,8 +21,10 @@ model User {
   verifyTokenExp DateTime?
   resetToken    String?
   resetTokenExp DateTime?
-  theme         String  @default("light")
-  deletedAt DateTime?
+   theme         String  @default("light")
+   // Đẩy lên 1 mỗi lần đổi mật khẩu/reset → toàn bộ JWT cũ (kể cả token bị đánh cắp) hết hiệu lực
+   tokenVersion  Int     @default(0)
+   deletedAt DateTime?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 

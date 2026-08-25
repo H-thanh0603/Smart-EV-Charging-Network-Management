@@ -44,6 +44,6 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(fleet);
   } catch (e: any) {
     if (e.code === "P2002") return NextResponse.json({ error: "Mã fleet đã tồn tại" }, { status: 409 });
-    return NextResponse.json({ error: e.message }, { status: 500 });
+    return NextResponse.json({ error: "Lỗi tạo fleet" }, { status: 500 });
   }
 }

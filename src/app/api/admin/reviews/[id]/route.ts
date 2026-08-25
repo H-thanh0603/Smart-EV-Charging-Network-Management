@@ -5,9 +5,10 @@ import { requireRole } from "@/lib/auth";
 export async function PATCH(req: NextRequest, { params }: { params: { id: string } }) {
   const user = await requireRole(req, ["ADMIN"]);
   if (!user) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-  const body = await req.json();
+  const body = await req.json().catch(() => ({}));
   const data: any = {};
-  if ("verified" in body) data.verified = body.verified;
+  // Boolean coerce — trước đây nhận bất kỳ truthy junk ("yes", object…) từ body
+  if ("verified" in body) data.verified = Boolean(body.verified);
   const review = await prisma.review.update({ where: { id: params.id }, data });
   return NextResponse.json(review);
 }

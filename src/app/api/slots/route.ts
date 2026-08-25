@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
-import { getTokenFromRequest, verifyToken } from '@/lib/auth'
+import { getAuthUser } from '@/lib/auth'
+import { parseBody, slotCreateSchema } from '@/lib/validation'
 
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url)
@@ -14,9 +15,13 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const token = getTokenFromRequest(req); const payload = token ? verifyToken(token) : null
+  const payload = await getAuthUser(req)
   if (!payload || !['ADMIN'].includes(payload.role)) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
-  const data = await req.json()
-  const slot = await prisma.slot.create({ data })
+  // Field whitelist + FK check — trước đây raw body đổ thẳng vào create (FK sai → 500)
+  const parsed = await parseBody(req, slotCreateSchema)
+  if (!parsed.ok) return parsed.response
+  const station = await prisma.station.findUnique({ where: { id: parsed.data.stationId }, select: { id: true } })
+  if (!station) return NextResponse.json({ error: 'Trạm không tồn tại' }, { status: 400 })
+  const slot = await prisma.slot.create({ data: parsed.data })
   return NextResponse.json(slot, { status: 201 })
 }

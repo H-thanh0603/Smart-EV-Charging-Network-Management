@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { verifyToken, getTokenFromRequest } from "@/lib/auth";
+import { getAuthUser } from "@/lib/auth";
 import { VAPID_PUBLIC } from "@/lib/push";
 
 export const dynamic = "force-dynamic";
@@ -10,11 +10,10 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
-  const token = getTokenFromRequest(req);
-  const u = token ? verifyToken(token) : null;
+  const u = await getAuthUser(req);
   if (!u) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  const { subscription } = await req.json();
+  const { subscription } = await req.json().catch(() => ({} as any));
   if (!subscription?.endpoint) return NextResponse.json({ error: "Invalid subscription" }, { status: 400 });
 
   const userAgent = req.headers.get("user-agent") || "";
@@ -38,10 +37,9 @@ export async function POST(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
-  const token = getTokenFromRequest(req);
-  const u = token ? verifyToken(token) : null;
+  const u = await getAuthUser(req);
   if (!u) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  const { endpoint } = await req.json();
+  const { endpoint } = await req.json().catch(() => ({} as any));
   await prisma.pushSubscription.deleteMany({ where: { endpoint, userId: u.id } });
   return NextResponse.json({ success: true });
 }

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { verifyToken, getTokenFromRequest } from "@/lib/auth";
+import { getAuthUser } from "@/lib/auth";
 import { validateAndCalculate } from "@/lib/voucher";
 import { parseBody, invoicePaySchema } from "@/lib/validation";
 
@@ -8,8 +8,7 @@ import { parseBody, invoicePaySchema } from "@/lib/validation";
 const POINT_VALUE = 100;
 
 export async function POST(req: NextRequest, { params }: { params: { id: string } }) {
-  const token = getTokenFromRequest(req);
-  const u = token ? verifyToken(token) : null;
+  const u = await getAuthUser(req);
   if (!u) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const parsed = await parseBody(req, invoicePaySchema);

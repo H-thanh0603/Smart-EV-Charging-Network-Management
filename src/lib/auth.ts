@@ -1,4 +1,5 @@
 import jwt from "jsonwebtoken";
+import { prisma } from "./prisma";
 
 const SECRET = process.env.JWT_SECRET;
 
@@ -13,13 +14,17 @@ function getSecret(): string {
   return SECRET;
 }
 
-export function signToken(payload: { id: string; email: string; role: string }) {
+export type AuthUser = { id: string; email: string; role: string };
+
+export function signToken(payload: { id: string; email: string; role: string; ver: number }) {
   return jwt.sign(payload, getSecret(), { expiresIn: "7d" });
 }
 
-export function verifyToken(token: string) {
+type TokenClaims = { id: string; email: string; role: string; ver?: number };
+
+export function verifyToken(token: string): TokenClaims | null {
   try {
-    return jwt.verify(token, getSecret()) as { id: string; email: string; role: string };
+    return jwt.verify(token, getSecret()) as TokenClaims;
   } catch {
     return null;
   }
@@ -36,6 +41,28 @@ export function getTokenFromRequest(req: Request) {
   return null;
 }
 
+/**
+ * Xác thực request: verify JWT + đối chiếu DB (1 query/request).
+ * - Role lấy từ DB → demote/xoá role có hiệu lực NGAY (không phải đợi JWT hết hạn 7 ngày).
+ * - Chặn user đã soft-delete.
+ * - tokenVersion phải khớp → đổi mật khẩu/reset làm chết mọi token cũ (kể cả bị đánh cắp).
+ * Trả null nếu không hợp lệ.
+ */
+export async function getAuthUser(req: Request): Promise<AuthUser | null> {
+  const token = getTokenFromRequest(req);
+  const claims = token ? verifyToken(token) : null;
+  if (!claims) return null;
+  const dbUser = await prisma.user.findUnique({
+    where: { id: claims.id },
+    select: { id: true, email: true, role: true, deletedAt: true, tokenVersion: true },
+  });
+  if (!dbUser || dbUser.deletedAt) return null;
+  // Token cũ không có ver (phát hành trước khi có revocation) coi như ver 0
+  if ((claims.ver ?? 0) !== dbUser.tokenVersion) return null;
+  return { id: dbUser.id, email: dbUser.email, role: dbUser.role };
+}
+
+/** @deprecated Dùng getAuthUser — bản này chỉ verify JWT, không check DB. */
 export async function requireUser(req: Request) {
   const token = getTokenFromRequest(req);
   if (!token) return null;
@@ -43,7 +70,7 @@ export async function requireUser(req: Request) {
 }
 
 export async function requireRole(req: Request, roles: string[]) {
-  const user = await requireUser(req);
+  const user = await getAuthUser(req);
   if (!user) return null;
   if (!roles.includes(user.role)) return null;
   return user;

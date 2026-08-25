@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { verifyToken, getTokenFromRequest } from "@/lib/auth";
+import { getAuthUser } from "@/lib/auth";
 
 const TIERS = [
   { name: "BRONZE", min: 0, perks: ["Chào mừng", "Tích điểm 1%"] },
@@ -10,8 +10,7 @@ const TIERS = [
 ];
 
 export async function GET(req: NextRequest) {
-  const token = getTokenFromRequest(req);
-  const user = token ? verifyToken(token) : null;
+  const user = await getAuthUser(req);
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const u = await prisma.user.findUnique({ where: { id: user.id }, select: { loyaltyPoints: true, loyaltyTier: true } });

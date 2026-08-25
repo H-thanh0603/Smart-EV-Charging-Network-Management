@@ -4,7 +4,7 @@ import { logger } from "@/lib/logger";
 import crypto from "crypto";
 
 export async function POST(req: NextRequest) {
-  const { email } = await req.json();
+  const { email } = await req.json().catch(() => ({}) as any);
   if (!email) return NextResponse.json({ error: "Cần email" }, { status: 400 });
 
   const user = await prisma.user.findUnique({ where: { email } });

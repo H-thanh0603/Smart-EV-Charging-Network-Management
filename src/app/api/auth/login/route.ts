@@ -18,7 +18,7 @@ export async function POST(req: NextRequest) {
     const valid = await bcrypt.compare(password, user.password);
     if (!valid) return NextResponse.json({ error: "Sai email hoặc mật khẩu" }, { status: 401 });
     if (!user.emailVerified) return NextResponse.json({ error: "Vui lòng xác minh email trước khi đăng nhập" }, { status: 403 });
-    const token = signToken({ id: user.id, email: user.email, role: user.role });
+    const token = signToken({ id: user.id, email: user.email, role: user.role, ver: user.tokenVersion });
 
     const response = NextResponse.json({ token, user: { id: user.id, email: user.email, name: user.name, role: user.role } });
     response.cookies.set("ev_token", token, {

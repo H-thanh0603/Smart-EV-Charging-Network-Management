@@ -1,22 +1,29 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { verifyToken, getTokenFromRequest } from "@/lib/auth";
+import { getAuthUser } from "@/lib/auth";
+import { parseBody, voucherUpdateSchema } from "@/lib/validation";
 import { audit } from "@/lib/audit";
 import { getClientIp } from "@/lib/rate-limit";
 
 export async function PUT(req: NextRequest, { params }: { params: { id: string } }) {
-  const token = getTokenFromRequest(req);
-  const u = token ? verifyToken(token) : null;
+  const u = await getAuthUser(req);
   if (!u || u.role !== "ADMIN") return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-  const body = await req.json();
+  // Field whitelist qua zod — trước đây raw body đổ thẳng vào update (mass assignment:
+  // admin request lỗi/tự ý có thể ghi đè usedCount, perUserLimit, relation…)
+  const parsed = await parseBody(req, voucherUpdateSchema);
+  if (!parsed.ok) return parsed.response;
+  const body = parsed.data;
+  if (body.type === "PERCENT" && body.value !== undefined && body.value > 100)
+    return NextResponse.json({ error: "Voucher PERCENT tối đa 100%" }, { status: 400 });
+  if (body.validFrom && body.validUntil && body.validUntil <= body.validFrom)
+    return NextResponse.json({ error: "validUntil phải sau validFrom" }, { status: 400 });
   const v = await prisma.voucher.update({ where: { id: params.id }, data: body });
   await audit({ actorId: u.id, role: u.role, action: "UPDATE", entity: "Voucher", entityId: params.id, detail: v.code, ip: getClientIp(req) });
   return NextResponse.json(v);
 }
 
 export async function DELETE(req: NextRequest, { params }: { params: { id: string } }) {
-  const token = getTokenFromRequest(req);
-  const u = token ? verifyToken(token) : null;
+  const u = await getAuthUser(req);
   if (!u || u.role !== "ADMIN") return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   await prisma.voucher.delete({ where: { id: params.id } });
   await audit({ actorId: u.id, role: u.role, action: "DELETE", entity: "Voucher", entityId: params.id, ip: getClientIp(req) });

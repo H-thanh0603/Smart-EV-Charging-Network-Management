@@ -1,10 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { verifyToken, getTokenFromRequest } from "@/lib/auth";
+import { getAuthUser } from "@/lib/auth";
 import { parseBody, reservationSchema } from "@/lib/validation";
 export async function GET(req: NextRequest) {
-  const token = getTokenFromRequest(req);
-  const user = token ? verifyToken(token) : null;
+  const user = await getAuthUser(req);
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const where = user.role === "ADMIN" ? {} : { userId: user.id };
   const include = { slot: { include: { station: { select: { name: true, address: true } } } } };
@@ -27,8 +26,7 @@ export async function GET(req: NextRequest) {
   return NextResponse.json({ items, total, page, limit });
 }
 export async function POST(req: NextRequest) {
-  const token = getTokenFromRequest(req);
-  const user = token ? verifyToken(token) : null;
+  const user = await getAuthUser(req);
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const parsed = await parseBody(req, reservationSchema);
   if (!parsed.ok) return parsed.response;

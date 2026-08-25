@@ -1,20 +1,31 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireRole } from "@/lib/auth";
+import { z } from "zod";
+import { parseBody } from "@/lib/validation";
 import { audit } from "@/lib/audit";
 import { getClientIp } from "@/lib/rate-limit";
+
+const fleetUpdateSchema = z
+  .object({
+    name: z.string().trim().min(1).max(200),
+    contact: z.string().trim().max(200).nullable(),
+    phone: z.string().trim().max(20).nullable(),
+    email: z.string().trim().email().max(200).nullable(),
+    discountRate: z.number().min(0).max(100),
+    walletShared: z.boolean(),
+    active: z.boolean(),
+  })
+  .partial();
 
 export async function PATCH(req: NextRequest, { params }: { params: { id: string } }) {
   const user = await requireRole(req, ["ADMIN"]);
   if (!user) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
-  const body = await req.json();
-  const data: any = {};
-  ["name","contact","phone","email","discountRate","walletShared","active"].forEach((k) => {
-    if (k in body) data[k] = body[k];
-  });
-  if ("discountRate" in body) data.discountRate = Math.max(0, Math.min(100, Number(body.discountRate) || 0));
-  const fleet = await prisma.fleet.update({ where: { id: params.id }, data });
+  // Field whitelist qua zod — trước đây copy thủ công nhưng không validate type
+  const parsed = await parseBody(req, fleetUpdateSchema);
+  if (!parsed.ok) return parsed.response;
+  const fleet = await prisma.fleet.update({ where: { id: params.id }, data: parsed.data });
   await audit({ actorId: user.id, role: user.role, action: "UPDATE", entity: "Fleet", entityId: params.id, detail: fleet.code, ip: getClientIp(req) });
   return NextResponse.json(fleet);
 }

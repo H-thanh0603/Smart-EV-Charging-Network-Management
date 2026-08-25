@@ -1,10 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requireUser, requireRole } from "@/lib/auth";
+import { getAuthUser, requireRole } from "@/lib/auth";
+import { maintenanceCreateSchema, parseBody } from "@/lib/validation";
 
 export async function GET(req: NextRequest) {
-  const user = await requireUser(req);
+  // ADMIN xem tất cả; TECHNICIAN chỉ thấy ticket mình được giao.
+  // CUSTOMER/DRIVER không có nghiệp vụ bảo trì → chặn (trước đây lộ toàn bộ ticket nội bộ).
+  const user = await getAuthUser(req);
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!["ADMIN", "TECHNICIAN"].includes(user.role))
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
   const where = user.role === "TECHNICIAN" ? { assignedToId: user.id } : {};
   const tickets = await prisma.maintenanceTicket.findMany({
@@ -25,11 +30,21 @@ export async function POST(req: NextRequest) {
   const user = await requireRole(req, ["ADMIN", "TECHNICIAN"]);
   if (!user) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
-  const { stationId, slotId, title, description, priority, assignedToId } = await req.json();
+  const parsed = await parseBody(req, maintenanceCreateSchema);
+  if (!parsed.ok) return parsed.response;
+  const { stationId, slotId, title, description, priority, assignedToId } = parsed.data;
+
+  const station = await prisma.station.findUnique({ where: { id: stationId }, select: { id: true } });
+  if (!station) return NextResponse.json({ error: "Trạm không tồn tại" }, { status: 400 });
+  if (slotId) {
+    const slot = await prisma.slot.findUnique({ where: { id: slotId }, select: { id: true } });
+    if (!slot) return NextResponse.json({ error: "Slot không tồn tại" }, { status: 400 });
+  }
+
   const ticket = await prisma.maintenanceTicket.create({
     data: {
       stationId, slotId: slotId || null, title, description,
-      priority: priority || "MEDIUM",
+      priority,
       createdById: user.id,
       assignedToId: assignedToId || null,
       status: "OPEN"

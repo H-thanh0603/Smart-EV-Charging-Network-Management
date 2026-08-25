@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { verifyToken, getTokenFromRequest } from "@/lib/auth";
+import { getAuthUser } from "@/lib/auth";
+import { parseBody, reviewCreateSchema } from "@/lib/validation";
 
 export async function GET(req: NextRequest, { params }: { params: { id: string } }) {
   const reviews = await prisma.review.findMany({
@@ -12,12 +13,12 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
 }
 
 export async function POST(req: NextRequest, { params }: { params: { id: string } }) {
-  const token = getTokenFromRequest(req);
-  const user = token ? verifyToken(token) : null;
+  const user = await getAuthUser(req);
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  const { rating, comment } = await req.json();
-  if (!rating || rating < 1 || rating > 5) return NextResponse.json({ error: "Rating phải từ 1-5" }, { status: 400 });
+  const parsed = await parseBody(req, reviewCreateSchema);
+  if (!parsed.ok) return parsed.response;
+  const { rating, comment } = parsed.data;
 
   // VERIFIED PURCHASE: chỉ cho review nếu đã có session COMPLETED ở trạm này
   const hasCompleted = await prisma.chargingSession.findFirst({
