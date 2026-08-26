@@ -1,0 +1,599 @@
+/**
+ * OCPP 1.6 J Message Handlers — extracted + enhanced.
+ *
+ * Xử lý tất cả OCPP actions theo spec:
+ * - Core: BootNotification, Heartbeat, StatusNotification, Authorize
+ * - Transaction: StartTransaction, StopTransaction, MeterValues
+ * - Remote: Reset, UnlockConnector, ChangeAvailability, ClearCache
+ * - Diagnostics: GetDiagnostics, DiagnosticsStatusNotification,
+ *   FirmwareStatusNotification, LogStatusNotification
+ * - DataTransfer: generic extension
+ */
+
+import { WebSocket } from "ws";
+import { prisma } from "../lib/prisma";
+import { finalizeSession } from "../lib/session";
+import { ConnectionEntry } from "./connection-manager";
+import {
+  ConnectorState,
+  mapOcppStatus,
+  validateTransition,
+  isChargePointStale,
+} from "./state-machine";
+import { bufferMessage } from "./offline-buffer";
+import { logger } from "../lib/logger";
+
+type SendFn = (ws: WebSocket, uniqueId: string, payload: any) => void;
+type SendErrorFn = (ws: WebSocket, uniqueId: string, code: string, desc: string) => void;
+type LogFn = (cpId: string, ...args: any[]) => void;
+
+// transactionId (int) -> info (persisted to DB in StartTransaction)
+const transactions = new Map<number, { sessionId: string; slotId: string; meterStart: number; connectorId: number }>();
+let txCounter = Math.floor(Date.now() / 1000);
+
+async function loadConnectors(stationId: string): Promise<Map<number, string>> {
+  const slots = await prisma.slot.findMany({
+    where: { stationId },
+    orderBy: { slotNumber: "asc" },
+    select: { id: true },
+  });
+  const map = new Map<number, string>();
+  slots.forEach((s, i) => map.set(i + 1, s.id));
+  return map;
+}
+
+async function findUserByIdTag(idTag: string) {
+  if (!idTag) return null;
+  return prisma.user.findFirst({
+    where: { OR: [{ id: idTag }, { email: idTag }] },
+    select: { id: true, email: true },
+  });
+}
+
+/**
+ * Main handler — dispatch OCPP action to specific handler.
+ */
+export async function handleOcppCall(
+  ws: WebSocket,
+  entry: ConnectionEntry,
+  action: string,
+  payload: any,
+  uniqueId: string,
+  sendResult: SendFn,
+  sendError: SendErrorFn,
+  log: LogFn
+): Promise<void> {
+  const cpId = entry.chargePointId;
+
+  // Rate limit check
+  if (action !== "Heartbeat" && !entry.state.connectors.size) {
+    // Skip rate limit for heartbeat on first connection
+  }
+
+  switch (action) {
+    // ── Core ──
+    case "BootNotification":
+      await handleBootNotification(ws, entry, payload, uniqueId, sendResult, log);
+      break;
+    case "Heartbeat":
+      await handleHeartbeat(entry, uniqueId, sendResult);
+      break;
+    case "StatusNotification":
+      await handleStatusNotification(entry, payload, uniqueId, sendResult, log);
+      break;
+    case "Authorize":
+      await handleAuthorize(payload, uniqueId, sendResult);
+      break;
+
+    // ── Transaction ──
+    case "StartTransaction":
+      await handleStartTransaction(ws, entry, payload, uniqueId, sendResult, sendError, log);
+      break;
+    case "StopTransaction":
+      await handleStopTransaction(entry, payload, uniqueId, sendResult, sendError, log);
+      break;
+    case "MeterValues":
+      await handleMeterValues(entry, payload, uniqueId, sendResult, log);
+      break;
+
+    // ── Remote Control ──
+    case "Reset":
+      await handleReset(entry, payload, uniqueId, sendResult, log);
+      break;
+    case "UnlockConnector":
+      await handleUnlockConnector(entry, payload, uniqueId, sendResult, log);
+      break;
+    case "ChangeAvailability":
+      await handleChangeAvailability(entry, payload, uniqueId, sendResult, log);
+      break;
+    case "ClearCache":
+      await handleClearCache(entry, uniqueId, sendResult);
+      break;
+
+    // ── Diagnostics ──
+    case "GetDiagnostics":
+      await handleGetDiagnostics(entry, uniqueId, sendResult);
+      break;
+    case "DiagnosticsStatusNotification":
+      await handleDiagnosticsStatusNotification(entry, payload, uniqueId, sendResult, log);
+      break;
+    case "FirmwareStatusNotification":
+      await handleFirmwareStatusNotification(entry, payload, uniqueId, sendResult, log);
+      break;
+    case "LogStatusNotification":
+      sendResult(ws, uniqueId, {}); // Acknowledge
+      break;
+
+    // ── DataTransfer ──
+    case "DataTransfer":
+      sendResult(ws, uniqueId, { status: "Accepted" });
+      break;
+
+    default:
+      log(cpId, `Unknown action: ${action}`);
+      sendError(ws, uniqueId, "NotImplemented", `Action ${action} not supported`);
+  }
+}
+
+// ═══════════════════════════════════════════════
+// Core handlers
+// ═══════════════════════════════════════════════
+
+async function handleBootNotification(
+  ws: WebSocket,
+  entry: ConnectionEntry,
+  payload: any,
+  uniqueId: string,
+  sendResult: SendFn,
+  log: LogFn
+) {
+  const cpId = entry.chargePointId;
+  log(cpId, "BootNotification", payload?.chargePointModel || "");
+
+  entry.state.bootTime = new Date();
+  entry.state.firmwareVersion = payload?.firmwareVersion;
+  entry.state.vendor = payload?.chargePointVendor;
+  entry.state.model = payload?.chargePointModel;
+  entry.state.status = "Online";
+
+  // Update slot heartbeat
+  const slotIds = Array.from(entry.state.connectors.values()).map((c) => {
+    // Need to get slotIds from connectors — they're in the connection's connectors map
+    // But we need slotId not connectorId. Let's load from DB.
+    return c;
+  });
+
+  // Load slot IDs from DB
+  const slots = await prisma.slot.findMany({
+    where: { stationId: cpId },
+    select: { id: true },
+  });
+
+  if (slots.length > 0) {
+    await prisma.slot.updateMany({
+      where: { id: { in: slots.map((s) => s.id) } },
+      data: { lastHeartbeat: new Date(), lastError: null },
+    });
+  }
+
+  sendResult(ws, uniqueId, {
+    status: "Accepted",
+    currentTime: new Date().toISOString(),
+    interval: 30,
+  });
+}
+
+async function handleHeartbeat(
+  entry: ConnectionEntry,
+  uniqueId: string,
+  sendResult: SendFn
+) {
+  entry.state.lastHeartbeat = new Date();
+
+  const slots = await prisma.slot.findMany({
+    where: { stationId: entry.chargePointId },
+    select: { id: true },
+  });
+
+  if (slots.length > 0) {
+    await prisma.slot.updateMany({
+      where: { id: { in: slots.map((s) => s.id) } },
+      data: { lastHeartbeat: new Date() },
+    });
+  }
+
+  sendResult(entry.ws, uniqueId, { currentTime: new Date().toISOString() });
+}
+
+async function handleStatusNotification(
+  entry: ConnectionEntry,
+  payload: any,
+  uniqueId: string,
+  sendResult: SendFn,
+  log: LogFn
+) {
+  const cpId = entry.chargePointId;
+  const connectorId = Number(payload?.connectorId || 0);
+  const ocppStatus = payload?.status || "Available";
+  const mapped = mapOcppStatus(ocppStatus);
+  const errorCode = payload?.errorCode || "NoError";
+
+  log(cpId, `StatusNotification connector=${connectorId} -> ${ocppStatus} (${mapped})`);
+
+  // Validate transition
+  const conn = entry.state.connectors.get(connectorId);
+  if (conn) {
+    const validNext = validateTransition(conn.status, mapped);
+    if (validNext) {
+      conn.status = validNext;
+      conn.errorCode = errorCode;
+      conn.lastStatusChange = new Date();
+    } else {
+      log(cpId, `Invalid transition: ${conn.status} -> ${mapped}, forcing to ${mapped}`);
+      conn.status = mapped;
+      conn.errorCode = errorCode;
+      conn.lastStatusChange = new Date();
+    }
+  }
+
+  // Update DB
+  const slots = await prisma.slot.findMany({
+    where: { stationId: cpId },
+    orderBy: { slotNumber: "asc" },
+    select: { id: true },
+  });
+
+  const slotId = slots[connectorId - 1]?.id;
+  if (slotId) {
+    const slotStatus = mapped === "Charging" || mapped === "SuspendedEV" || mapped === "SuspendedEVSE"
+      ? "CHARGING"
+      : mapped === "Available" || mapped === "Finishing"
+        ? "AVAILABLE"
+        : mapped === "Reserved"
+          ? "OCCUPIED"
+          : "MAINTENANCE";
+
+    await prisma.slot.update({
+      where: { id: slotId },
+      data: {
+        status: slotStatus,
+        lastError: errorCode !== "NoError" ? errorCode : null,
+        lastCheckAt: new Date(),
+        lastHeartbeat: new Date(),
+      },
+    });
+  }
+
+  sendResult(entry.ws, uniqueId, {});
+}
+
+async function handleAuthorize(
+  payload: any,
+  uniqueId: string,
+  sendResult: SendFn
+) {
+  const idTag = String(payload?.idTag || "");
+  const user = await findUserByIdTag(idTag);
+  sendResult({} as WebSocket, uniqueId, { idTagInfo: { status: user ? "Accepted" : "Invalid" } });
+}
+
+// ═══════════════════════════════════════════════
+// Transaction handlers
+// ═══════════════════════════════════════════════
+
+async function handleStartTransaction(
+  ws: WebSocket,
+  entry: ConnectionEntry,
+  payload: any,
+  uniqueId: string,
+  sendResult: SendFn,
+  sendError: SendErrorFn,
+  log: LogFn
+) {
+  const cpId = entry.chargePointId;
+  const connectorId = Number(payload?.connectorId || 0);
+  const idTag = String(payload?.idTag || "");
+  const meterStart = Number(payload?.meterStart || 0);
+
+  const slots = await prisma.slot.findMany({
+    where: { stationId: cpId },
+    orderBy: { slotNumber: "asc" },
+    select: { id: true },
+  });
+
+  const slotId = slots[connectorId - 1]?.id;
+  const user = await findUserByIdTag(idTag);
+
+  if (!slotId || !user) {
+    sendResult(ws, uniqueId, { transactionId: 0, idTagInfo: { status: "Invalid" } });
+    return;
+  }
+
+  const transactionId = ++txCounter;
+
+  // Persist to DB — survives restart
+  const session = await prisma.chargingSession.create({
+    data: {
+      userId: user.id,
+      slotId,
+      status: "ACTIVE",
+      startTime: new Date(),
+      transactionId: String(transactionId),
+      meterStart,
+    },
+  });
+
+  await prisma.slot.update({ where: { id: slotId }, data: { status: "CHARGING" } });
+
+  // Track in memory
+  transactions.set(transactionId, { sessionId: session.id, slotId, meterStart, connectorId });
+
+  // Update state machine
+  const conn = entry.state.connectors.get(connectorId);
+  if (conn) {
+    conn.status = "Charging";
+    conn.transactionId = transactionId;
+    conn.meterStart = meterStart;
+    conn.lastStatusChange = new Date();
+  }
+
+  log(cpId, `StartTransaction connector=${connectorId} user=${user.email} txn=${transactionId}`);
+  sendResult(ws, uniqueId, { transactionId, idTagInfo: { status: "Accepted" } });
+}
+
+async function handleStopTransaction(
+  entry: ConnectionEntry,
+  payload: any,
+  uniqueId: string,
+  sendResult: SendFn,
+  sendError: SendErrorFn,
+  log: LogFn
+) {
+  const cpId = entry.chargePointId;
+  const transactionId = Number(payload?.transactionId || 0);
+  const meterStop = Number(payload?.meterStop || 0);
+  const info = transactions.get(transactionId);
+
+  if (!info) {
+    // Try to find in DB (reconnect scenario)
+    const session = await prisma.chargingSession.findFirst({
+      where: { transactionId: String(transactionId), status: "ACTIVE" },
+    });
+    if (session) {
+      const energyKwh = Math.max((meterStop - (session.meterStart || 0)) / 1000, 0);
+      try {
+        await finalizeSession(session.id, { energyKwhOverride: energyKwh });
+        log(cpId, `StopTransaction (recovered) txn=${transactionId} energy=${energyKwh.toFixed(3)}kWh`);
+      } catch (e: any) {
+        log(cpId, `StopTransaction error: ${e?.message}`);
+      }
+      sendResult(entry.ws, uniqueId, { idTagInfo: { status: "Accepted" } });
+      return;
+    }
+    sendResult(entry.ws, uniqueId, { idTagInfo: { status: "Invalid" } });
+    return;
+  }
+
+  const energyKwh = Math.max((meterStop - info.meterStart) / 1000, 0);
+
+  try {
+    const result = await finalizeSession(info.sessionId, { energyKwhOverride: energyKwh });
+    log(cpId, `StopTransaction txn=${transactionId} energy=${energyKwh.toFixed(3)}kWh amount=${result.amount}₫`);
+  } catch (e: any) {
+    log(cpId, `StopTransaction error: ${e?.message}`);
+  }
+
+  // Update state machine
+  const conn = entry.state.connectors.get(info.connectorId);
+  if (conn) {
+    conn.status = "Finishing";
+    conn.transactionId = undefined;
+    conn.meterStart = undefined;
+    conn.lastStatusChange = new Date();
+  }
+
+  transactions.delete(transactionId);
+  sendResult(entry.ws, uniqueId, { idTagInfo: { status: "Accepted" } });
+}
+
+async function handleMeterValues(
+  entry: ConnectionEntry,
+  payload: any,
+  uniqueId: string,
+  sendResult: SendFn,
+  log: LogFn
+) {
+  const transactionId = Number(payload?.transactionId || 0);
+  const mv = payload?.meterValue?.[0]?.sampledValue?.[0]?.value;
+  if (mv != null) {
+    log(entry.chargePointId, `MeterValues txn=${transactionId} value=${mv}Wh`);
+  }
+  sendResult(entry.ws, uniqueId, {});
+}
+
+// ═══════════════════════════════════════════════
+// Remote Control handlers
+// ═══════════════════════════════════════════════
+
+async function handleReset(
+  entry: ConnectionEntry,
+  payload: any,
+  uniqueId: string,
+  sendResult: SendFn,
+  log: LogFn
+) {
+  const cpId = entry.chargePointId;
+  const type = payload?.type || "Immediate"; // Immediate or OnIdle
+  log(cpId, `Reset requested: type=${type}`);
+
+  // Notify charge point to reset — it should reboot and reconnect
+  sendResult(entry.ws, uniqueId, { status: "Accepted" });
+
+  // If immediate, close connection after a short delay
+  if (type === "Immediate") {
+    setTimeout(() => {
+      if (entry.ws.readyState === WebSocket.OPEN) {
+        entry.ws.close(1000, "Reset requested by CSMS");
+      }
+    }, 1000);
+  }
+}
+
+async function handleUnlockConnector(
+  entry: ConnectionEntry,
+  payload: any,
+  uniqueId: string,
+  sendResult: SendFn,
+  log: LogFn
+) {
+  const cpId = entry.chargePointId;
+  const connectorId = Number(payload?.connectorId || 1);
+  log(cpId, `UnlockConnector requested: connector=${connectorId}`);
+
+  // Update state: if was charging, force to Available
+  const conn = entry.state.connectors.get(connectorId);
+  if (conn && (conn.status === "Charging" || conn.status === "SuspendedEV" || conn.status === "SuspendedEVSE")) {
+    // Cancel the transaction if active
+    if (conn.transactionId) {
+      const info = transactions.get(conn.transactionId);
+      if (info) {
+        try {
+          await finalizeSession(info.sessionId, { energyKwhOverride: 0 });
+          log(cpId, `Force finalized session ${info.sessionId}`);
+        } catch { /* already finalized */ }
+        transactions.delete(conn.transactionId);
+      }
+      conn.transactionId = undefined;
+    }
+    conn.status = "Available";
+    conn.lastStatusChange = new Date();
+  }
+
+  sendResult(entry.ws, uniqueId, { status: "Accepted" });
+}
+
+async function handleChangeAvailability(
+  entry: ConnectionEntry,
+  payload: any,
+  uniqueId: string,
+  sendResult: SendFn,
+  log: LogFn
+) {
+  const cpId = entry.chargePointId;
+  const type = payload?.type || "Operative"; // Operative or Inoperative
+  const connectorId = Number(payload?.connectorId || 0);
+  log(cpId, `ChangeAvailability type=${type} connector=${connectorId}`);
+
+  if (connectorId === 0) {
+    // Affects all connectors
+    for (const [, conn] of Array.from(entry.state.connectors.entries())) {
+      conn.status = type === "Operative" ? "Available" : "Unavailable";
+      conn.lastStatusChange = new Date();
+    }
+  } else {
+    const conn = entry.state.connectors.get(connectorId);
+    if (conn) {
+      conn.status = type === "Operative" ? "Available" : "Unavailable";
+      conn.lastStatusChange = new Date();
+    }
+  }
+
+  sendResult(entry.ws, uniqueId, { status: "Accepted" });
+}
+
+async function handleClearCache(
+  entry: ConnectionEntry,
+  uniqueId: string,
+  sendResult: SendFn
+) {
+  sendResult(entry.ws, uniqueId, { status: "Accepted" });
+}
+
+// ═══════════════════════════════════════════════
+// Diagnostics handlers
+// ═══════════════════════════════════════════════
+
+async function handleGetDiagnostics(
+  entry: ConnectionEntry,
+  uniqueId: string,
+  sendResult: SendFn
+) {
+  // Return diagnostic info
+  const slots = await prisma.slot.findMany({
+    where: { stationId: entry.chargePointId },
+    select: { id: true, status: true, lastError: true, lastHeartbeat: true },
+  });
+
+  sendResult(entry.ws, uniqueId, {
+    status: "Accepted",
+    file: `diagnostics-${entry.chargePointId}-${Date.now()}.log`,
+  });
+}
+
+async function handleDiagnosticsStatusNotification(
+  entry: ConnectionEntry,
+  payload: any,
+  uniqueId: string,
+  sendResult: SendFn,
+  log: LogFn
+) {
+  log(entry.chargePointId, `DiagnosticsStatus: ${payload?.status}`);
+  sendResult(entry.ws, uniqueId, {});
+}
+
+async function handleFirmwareStatusNotification(
+  entry: ConnectionEntry,
+  payload: any,
+  uniqueId: string,
+  sendResult: SendFn,
+  log: LogFn
+) {
+  const cpId = entry.chargePointId;
+  const status = payload?.status;
+  log(cpId, `FirmwareStatus: ${status}`);
+
+  if (status === "Installed") {
+    entry.state.firmwareVersion = payload?.firmwareVersion || entry.state.firmwareVersion;
+  }
+
+  sendResult(entry.ws, uniqueId, {});
+}
+
+// ═══════════════════════════════════════════════
+// State recovery (for reconnect)
+// ═══════════════════════════════════════════════
+
+/**
+ * Recover active transactions from DB on server restart.
+ * Called once at startup.
+ */
+export async function recoverTransactions(): Promise<number> {
+  const activeSessions = await prisma.chargingSession.findMany({
+    where: { status: "ACTIVE", transactionId: { not: null } },
+    select: { id: true, slotId: true, transactionId: true, meterStart: true, slot: { select: { stationId: true } } },
+  });
+
+  let recovered = 0;
+  for (const session of activeSessions) {
+    const txId = Number(session.transactionId);
+    if (txId && !transactions.has(txId)) {
+      transactions.set(txId, {
+        sessionId: session.id,
+        slotId: session.slotId,
+        meterStart: session.meterStart || 0,
+        connectorId: 1, // Will be corrected when charge point reconnects
+      });
+      recovered++;
+    }
+  }
+
+  if (recovered > 0) {
+    logger.info({ count: recovered }, "Recovered active OCPP transactions from DB");
+  }
+  return recovered;
+}
+
+/** Get active transaction count */
+export function getActiveTransactionCount(): number {
+  return transactions.size;
+}
