@@ -1,19 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getAuthUser } from "@/lib/auth";
+import { ApiError, parseOrThrow, safeRoute, redeemSchema } from "@/lib/validation";
 
 // 100 points = 10,000 VND
-export async function POST(req: NextRequest) {
+export const POST = safeRoute(async (req: NextRequest) => {
   const user = await getAuthUser(req);
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  const body = await req.json().catch(() => null);
-  const points = Number(body?.points);
-  if (!points || points < 100 || points % 100 !== 0 || !Number.isInteger(points)) {
-    return NextResponse.json({ error: "Quy đổi tối thiểu 100 điểm, bội số 100" }, { status: 400 });
-  }
+  const { points } = await parseOrThrow(req, redeemSchema);
 
-  try {
   const result = await prisma.$transaction(async (tx: any) => {
     // Claim 1 lần bằng conditional decrement: 2 request song song không thể cùng trừ
     // (read-then-write thường bị race trên Postgres READ COMMITTED → điểm âm, double-spend)
@@ -21,7 +17,7 @@ export async function POST(req: NextRequest) {
       where: { id: user.id, loyaltyPoints: { gte: points } },
       data: { loyaltyPoints: { decrement: points } },
     });
-    if (claimed.count === 0) throw new Error("INSUFFICIENT_POINTS");
+    if (claimed.count === 0) throw new ApiError("Không đủ điểm", 400, "INSUFFICIENT_POINTS");
 
     const value = points * 100; // 100 pts = 10000 VND
 
@@ -47,9 +43,4 @@ export async function POST(req: NextRequest) {
   });
 
   return NextResponse.json({ success: true, ...result });
-  } catch (e: any) {
-    if (e?.message === "INSUFFICIENT_POINTS")
-      return NextResponse.json({ error: "Không đủ điểm" }, { status: 400 });
-    return NextResponse.json({ error: "Lỗi quy đổi" }, { status: 500 });
-  }
-}
+});

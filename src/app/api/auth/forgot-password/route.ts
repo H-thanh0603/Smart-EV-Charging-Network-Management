@@ -2,10 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { logger } from "@/lib/logger";
 import crypto from "crypto";
+import { parseOrThrow, safeRoute, forgotPasswordSchema } from "@/lib/validation";
 
-export async function POST(req: NextRequest) {
-  const { email } = await req.json().catch(() => ({}) as any);
-  if (!email) return NextResponse.json({ error: "Cần email" }, { status: 400 });
+export const POST = safeRoute(async (req: NextRequest) => {
+  const { email } = await parseOrThrow(req, forgotPasswordSchema);
 
   const user = await prisma.user.findUnique({ where: { email } });
   // Always return success to prevent email enumeration
@@ -31,4 +31,4 @@ export async function POST(req: NextRequest) {
     success: true,
     message: "Nếu email tồn tại, link đặt lại mật khẩu đã được gửi tới email của bạn."
   });
-}
+});

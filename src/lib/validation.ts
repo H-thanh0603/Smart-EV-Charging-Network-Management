@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
+import { logger } from "./logger";
 
 /**
  * Parse + validate request body theo schema Zod.
@@ -250,4 +251,125 @@ export const reviewCreateSchema = z.object({
 export const apiKeyCreateSchema = z.object({
   name: z.string().trim().min(1).max(100),
   partnerId: z.string().trim().max(100).nullable().optional(),
+});
+
+// ----- Phase F: centralized error handling + remaining route schemas -----
+
+/** Lỗi nghiệp vụ/validation mang status HTTP — safeRoute bắt và trả JSON chuẩn. */
+export class ApiError extends Error {
+  status: number;
+  code?: string;
+  constructor(message: string, status = 400, code?: string) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+    this.code = code;
+  }
+}
+
+/**
+ * Parse + validate body bằng Zod, ném ApiError(400) nếu sai.
+ * Dùng cùng safeRoute để mọi lỗi đầu vào được trả 400 JSON + log chuẩn.
+ */
+export async function parseOrThrow<T extends z.ZodType>(
+  req: Request,
+  schema: T
+): Promise<z.infer<T>> {
+  let raw: unknown;
+  try {
+    raw = await req.json();
+  } catch {
+    throw new ApiError("Body không hợp lệ (không phải JSON)", 400, "INVALID_JSON");
+  }
+  const result = schema.safeParse(raw);
+  if (!result.success) {
+    const msg = result.error.issues[0]?.message || "Dữ liệu không hợp lệ";
+    throw new ApiError(msg, 400, "VALIDATION");
+  }
+  return result.data;
+}
+
+/**
+ * Bọc handler: bắt ApiError → 400/4xx JSON + log warn; lỗi không mong đợi →
+ * 500 JSON + log error (không lộ chi tiết). Thay thế try/catch rải rác, thống
+ * nhất response lỗi trên mọi route và có observability qua logger.
+ */
+type RouteHandler = (
+  req: NextRequest,
+  ctx: any
+) => Promise<NextResponse> | NextResponse;
+
+export function safeRoute(handler: RouteHandler): RouteHandler {
+  return async (req, ctx) => {
+    try {
+      return await handler(req, ctx);
+    } catch (e: any) {
+      if (e instanceof ApiError) {
+        logger.warn(
+          { status: e.status, code: e.code, path: req.nextUrl?.pathname, message: e.message },
+          "api_client_error"
+        );
+        return NextResponse.json({ error: e.message, code: e.code }, { status: e.status });
+      }
+      logger.error(
+        { err: e?.message || String(e), stack: e?.stack, path: req.nextUrl?.pathname },
+        "api_unhandled_error"
+      );
+      return NextResponse.json({ error: "Lỗi máy chủ nội bộ" }, { status: 500 });
+    }
+  };
+}
+
+export const emailSchema = z.object({
+  email: z.string().trim().toLowerCase().email("Email không hợp lệ").max(200),
+});
+
+export const forgotPasswordSchema = emailSchema;
+export const verifySendSchema = emailSchema;
+
+export const resetPasswordSchema = z.object({
+  token: z.string().trim().min(1, "Thiếu token"),
+  password: z.string().min(6, "Mật khẩu tối thiểu 6 ký tự").max(100),
+});
+
+export const changePasswordSchema = z.object({
+  oldPassword: z.string().min(1, "Thiếu mật khẩu cũ"),
+  newPassword: z.string().min(6, "Mật khẩu mới tối thiểu 6 ký tự").max(100),
+});
+
+export const redeemSchema = z.object({
+  points: z.coerce
+    .number()
+    .int("Điểm phải là số nguyên")
+    .min(100, "Quy đổi tối thiểu 100 điểm")
+    .refine((v) => v % 100 === 0, { message: "Điểm quy đổi phải là bội số của 100" }),
+});
+
+export const pushSubscriptionSchema = z.object({
+  subscription: z.object({
+    endpoint: z.string().url("Endpoint không hợp lệ").max(500),
+    keys: z.object({
+      p256dh: z.string().min(1),
+      auth: z.string().min(1),
+    }),
+  }),
+});
+
+export const sessionStartSchema = z.object({
+  reservationId: z.string().min(1).optional(),
+});
+
+export const fleetCreateSchema = z.object({
+  name: z.string().trim().min(1, "Thiếu tên fleet").max(100),
+  code: z.string().trim().min(1, "Thiếu mã fleet").max(50).toUpperCase(),
+  contact: z.string().trim().max(100).optional().or(z.literal("")),
+  phone: z.string().trim().max(20).optional().or(z.literal("")),
+  email: z.string().trim().toLowerCase().email("Email không hợp lệ").optional().or(z.literal("")),
+  discountRate: z.coerce.number().min(0).max(100).default(0),
+  walletShared: z.boolean().optional(),
+  active: z.boolean().optional(),
+});
+
+export const reviewUpdateSchema = z.object({
+  verified: z.boolean().optional(),
 });

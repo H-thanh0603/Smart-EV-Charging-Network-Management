@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { requireRole } from "@/lib/auth";
 import { audit } from "@/lib/audit";
 import { getClientIp } from "@/lib/rate-limit";
+import { ApiError, parseOrThrow, safeRoute, fleetCreateSchema } from "@/lib/validation";
 
 export async function GET(req: NextRequest) {
   const user_g = await requireRole(req, ["ADMIN"]);
@@ -18,26 +19,23 @@ export async function GET(req: NextRequest) {
   return NextResponse.json(fleets);
 }
 
-export async function POST(req: NextRequest) {
+export const POST = safeRoute(async (req: NextRequest) => {
   const user_g = await requireRole(req, ["ADMIN"]);
   if (!user_g.ok) return user_g.response;
   const user = user_g.user;
 
-  const body = await req.json();
-  const { name, code, contact, phone, email, discountRate, walletShared, active } = body;
-  if (!name || !code) return NextResponse.json({ error: "Missing name or code" }, { status: 400 });
-  // discountRate ngoài 0-100 => âm hóa đơn/points âm; clamp
-  const rate = Math.max(0, Math.min(100, Number(discountRate) || 0));
-
+  const { code, contact, phone, email, discountRate, walletShared, active, ...rest } =
+    await parseOrThrow(req, fleetCreateSchema);
+  // discountRate đã clamp 0-100 ở schema; discountRate âm → hóa đơn/points âm
   try {
     const fleet = await prisma.fleet.create({
       data: {
-        name,
+        ...rest,
         code: code.toUpperCase(),
         contact: contact || null,
         phone: phone || null,
         email: email || null,
-        discountRate: rate,
+        discountRate,
         walletShared: walletShared ?? true,
         active: active ?? true,
       },
@@ -45,7 +43,7 @@ export async function POST(req: NextRequest) {
     await audit({ actorId: user.id, role: user.role, action: "CREATE", entity: "Fleet", entityId: fleet.id, detail: fleet.code, ip: getClientIp(req) });
     return NextResponse.json(fleet);
   } catch (e: any) {
-    if (e.code === "P2002") return NextResponse.json({ error: "Mã fleet đã tồn tại" }, { status: 409 });
-    return NextResponse.json({ error: "Lỗi tạo fleet" }, { status: 500 });
+    if (e?.code === "P2002") throw new ApiError("Mã fleet đã tồn tại", 409, "UNIQUE");
+    throw e;
   }
-}
+});

@@ -1,23 +1,21 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireRole } from "@/lib/auth";
+import { parseOrThrow, safeRoute, reviewUpdateSchema } from "@/lib/validation";
 
-export async function PATCH(req: NextRequest, { params }: { params: { id: string } }) {
+export const PATCH = safeRoute(async (req: NextRequest, { params }: { params: { id: string } }) => {
   const user_g = await requireRole(req, ["ADMIN"]);
   if (!user_g.ok) return user_g.response;
-  const user = user_g.user;
-  const body = await req.json().catch(() => ({}));
-  const data: any = {};
-  // Boolean coerce — trước đây nhận bất kỳ truthy junk ("yes", object…) từ body
-  if ("verified" in body) data.verified = Boolean(body.verified);
-  const review = await prisma.review.update({ where: { id: params.id }, data });
+
+  const { verified } = await parseOrThrow(req, reviewUpdateSchema);
+  const review = await prisma.review.update({ where: { id: params.id }, data: { verified } });
   return NextResponse.json(review);
-}
+});
 
-export async function DELETE(req: NextRequest, { params }: { params: { id: string } }) {
+export const DELETE = safeRoute(async (req: NextRequest, { params }: { params: { id: string } }) => {
   const user_g = await requireRole(req, ["ADMIN"]);
   if (!user_g.ok) return user_g.response;
-  const user = user_g.user;
+
   const r = await prisma.review.findUnique({ where: { id: params.id } });
   if (!r) return NextResponse.json({ error: "Not found" }, { status: 404 });
   await prisma.review.delete({ where: { id: params.id } });
@@ -26,4 +24,4 @@ export async function DELETE(req: NextRequest, { params }: { params: { id: strin
   const avg = all.length ? all.reduce((s, x) => s + x.rating, 0) / all.length : 0;
   await prisma.station.update({ where: { id: r.stationId }, data: { rating: avg, reviewCount: all.length } });
   return NextResponse.json({ ok: true });
-}
+});

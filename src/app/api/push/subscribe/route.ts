@@ -2,19 +2,20 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getAuthUser } from "@/lib/auth";
 import { VAPID_PUBLIC } from "@/lib/push";
+import { z } from "zod";
+import { parseOrThrow, safeRoute, pushSubscriptionSchema } from "@/lib/validation";
 
 export const dynamic = "force-dynamic";
 
-export async function GET() {
+export function GET() {
   return NextResponse.json({ vapidPublicKey: VAPID_PUBLIC });
 }
 
-export async function POST(req: NextRequest) {
+export const POST = safeRoute(async (req: NextRequest) => {
   const u = await getAuthUser(req);
   if (!u) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  const { subscription } = await req.json().catch(() => ({} as any));
-  if (!subscription?.endpoint) return NextResponse.json({ error: "Invalid subscription" }, { status: 400 });
+  const { subscription } = await parseOrThrow(req, pushSubscriptionSchema);
 
   const userAgent = req.headers.get("user-agent") || "";
   // Hijack guard: endpoint đã thuộc user khác thì không cho cướp
@@ -34,12 +35,12 @@ export async function POST(req: NextRequest) {
     }
   });
   return NextResponse.json({ success: true });
-}
+});
 
-export async function DELETE(req: NextRequest) {
+export const DELETE = safeRoute(async (req: NextRequest) => {
   const u = await getAuthUser(req);
   if (!u) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  const { endpoint } = await req.json().catch(() => ({} as any));
+  const { endpoint } = await parseOrThrow(req, z.object({ endpoint: z.string().min(1) }));
   await prisma.pushSubscription.deleteMany({ where: { endpoint, userId: u.id } });
   return NextResponse.json({ success: true });
-}
+});
