@@ -19,8 +19,9 @@ const fleetUpdateSchema = z
   .partial();
 
 export async function PATCH(req: NextRequest, { params }: { params: { id: string } }) {
-  const user = await requireRole(req, ["ADMIN"]);
-  if (!user) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  const user_g = await requireRole(req, ["ADMIN"]);
+  if (!user_g.ok) return user_g.response;
+  const user = user_g.user;
 
   // Field whitelist qua zod — trước đây copy thủ công nhưng không validate type
   const parsed = await parseBody(req, fleetUpdateSchema);
@@ -31,8 +32,9 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
 }
 
 export async function DELETE(req: NextRequest, { params }: { params: { id: string } }) {
-  const user = await requireRole(req, ["ADMIN"]);
-  if (!user) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  const user_g = await requireRole(req, ["ADMIN"]);
+  if (!user_g.ok) return user_g.response;
+  const user = user_g.user;
 
   // Detach drivers and vehicles before delete
   await prisma.user.updateMany({ where: { fleetId: params.id }, data: { fleetId: null } });

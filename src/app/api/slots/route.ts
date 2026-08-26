@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
-import { getAuthUser } from '@/lib/auth'
+import { requireRole } from '@/lib/auth'
 import { parseBody, slotCreateSchema } from '@/lib/validation'
 
 export async function GET(req: NextRequest) {
@@ -15,8 +15,8 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const payload = await getAuthUser(req)
-  if (!payload || !['ADMIN'].includes(payload.role)) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+  const payload_g = await requireRole(req, ['ADMIN'])
+  if (!payload_g.ok) return payload_g.response
   // Field whitelist + FK check — trước đây raw body đổ thẳng vào create (FK sai → 500)
   const parsed = await parseBody(req, slotCreateSchema)
   if (!parsed.ok) return parsed.response

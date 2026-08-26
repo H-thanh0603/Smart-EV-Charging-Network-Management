@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { getAuthUser } from "@/lib/auth";
 import { buildVNPayUrl } from "@/lib/vnpay";
 import { parseBody, walletTopupSchema } from "@/lib/validation";
+import { genTxnRef } from "@/lib/id-gen";
 
 export async function POST(req: NextRequest) {
   const user = await getAuthUser(req);
@@ -14,7 +15,7 @@ export async function POST(req: NextRequest) {
 
   // Không cộng balance trực tiếp — chỉ tạo thanh toán VNPay.
   // Balance được cộng khi VNPay IPN/return xác nhận (`payments/vnpay/*`).
-  const txnRef = `EV${Date.now()}${Math.floor(Math.random() * 1000)}`;
+  const txnRef = genTxnRef();
   const ipAddr = req.headers.get("x-forwarded-for")?.split(",")[0] || req.headers.get("x-real-ip") || "127.0.0.1";
 
   await prisma.payment.create({

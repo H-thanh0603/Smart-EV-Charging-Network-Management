@@ -6,7 +6,7 @@ import AdminShell from "./shells/AdminShell";
 import TechnicianShell from "./shells/TechnicianShell";
 import DriverShell from "./shells/DriverShell";
 
-export default function RoleShell({ children, title, forceRole }: { children: React.ReactNode; title?: string; forceRole?: string }) {
+export default function RoleShell({ children, title }: { children: React.ReactNode; title?: string }) {
   const router = useRouter();
   const [user, setUser] = useState<any>(null);
   const [mounted, setMounted] = useState(false);
@@ -15,12 +15,12 @@ export default function RoleShell({ children, title, forceRole }: { children: Re
     setMounted(true);
     const u = localStorage.getItem("user");
     if (!u) { router.push("/login"); return; }
-    setUser(JSON.parse(u));
+    try { setUser(JSON.parse(u)); } catch { localStorage.removeItem("user"); router.push("/login"); }
   }, []);
 
   if (!mounted || !user) return null;
+  const role = user.role;
 
-  const role = forceRole || user.role;
   if (role === "ADMIN") return <AdminShell title={title} user={user}>{children}</AdminShell>;
   if (role === "TECHNICIAN") return <TechnicianShell title={title} user={user}>{children}</TechnicianShell>;
   if (role === "DRIVER") return <DriverShell title={title} user={user}>{children}</DriverShell>;

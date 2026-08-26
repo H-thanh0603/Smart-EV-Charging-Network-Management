@@ -5,8 +5,9 @@ import { requireRole } from "@/lib/auth";
 // Tra cứu audit log — admin xem ai đã làm gì.
 // GET /api/admin/audit?entity=Station&limit=50
 export async function GET(req: NextRequest) {
-  const user = await requireRole(req, ["ADMIN"]);
-  if (!user) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  const user_g = await requireRole(req, ["ADMIN"]);
+  if (!user_g.ok) return user_g.response;
+  const user = user_g.user;
 
   const { searchParams } = new URL(req.url);
   const entity = searchParams.get("entity");

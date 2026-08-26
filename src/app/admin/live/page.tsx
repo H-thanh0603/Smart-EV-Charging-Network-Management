@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import AppShell from "@/components/AppShell";
 import { Icon } from "@/components/ui/Icon";
 
@@ -44,11 +44,8 @@ export default function AdminLivePage() {
   const [stations, setStations] = useState<LiveStation[]>([]);
   const [connected, setConnected] = useState(false);
   const [lastUpdate, setLastUpdate] = useState<Date | null>(null);
-  const esRef = useRef<EventSource | null>(null);
-
   useEffect(() => {
     const es = new EventSource("/api/stations/live/stream");
-    esRef.current = es;
 
     es.onopen = () => setConnected(true);
     es.addEventListener("stations", (e) => {

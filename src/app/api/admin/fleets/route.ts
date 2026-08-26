@@ -5,8 +5,9 @@ import { audit } from "@/lib/audit";
 import { getClientIp } from "@/lib/rate-limit";
 
 export async function GET(req: NextRequest) {
-  const user = await requireRole(req, ["ADMIN"]);
-  if (!user) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  const user_g = await requireRole(req, ["ADMIN"]);
+  if (!user_g.ok) return user_g.response;
+  const user = user_g.user;
 
   const fleets = await prisma.fleet.findMany({
     orderBy: { createdAt: "desc" },
@@ -18,8 +19,9 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const user = await requireRole(req, ["ADMIN"]);
-  if (!user) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  const user_g = await requireRole(req, ["ADMIN"]);
+  if (!user_g.ok) return user_g.response;
+  const user = user_g.user;
 
   const body = await req.json();
   const { name, code, contact, phone, email, discountRate, walletShared, active } = body;

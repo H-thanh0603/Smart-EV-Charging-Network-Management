@@ -1,13 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getAuthUser } from "@/lib/auth";
+import { requireRole } from "@/lib/auth";
 import { parseBody, tariffUpdateSchema } from "@/lib/validation";
 import { audit } from "@/lib/audit";
 import { getClientIp } from "@/lib/rate-limit";
 
 export async function PUT(req: NextRequest, { params }: { params: { id: string } }) {
-  const user = await getAuthUser(req);
-  if (!user || user.role !== "ADMIN") return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  const user_g = await requireRole(req, ["ADMIN"]);
+  if (!user_g.ok) return user_g.response;
+  const user = user_g.user;
   // Field whitelist qua zod — trước đây raw body đổ thẳng vào update (mass assignment)
   const parsed = await parseBody(req, tariffUpdateSchema);
   if (!parsed.ok) return parsed.response;
@@ -20,8 +21,9 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
 }
 
 export async function DELETE(req: NextRequest, { params }: { params: { id: string } }) {
-  const user = await getAuthUser(req);
-  if (!user || user.role !== "ADMIN") return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  const user_g = await requireRole(req, ["ADMIN"]);
+  if (!user_g.ok) return user_g.response;
+  const user = user_g.user;
   await prisma.tariff.delete({ where: { id: params.id } });
   await audit({ actorId: user.id, role: user.role, action: "DELETE", entity: "Tariff", entityId: params.id, ip: getClientIp(req) });
   return NextResponse.json({ ok: true });

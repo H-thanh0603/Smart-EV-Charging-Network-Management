@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
-import { getAuthUser } from '@/lib/auth'
+import { requireRole } from '@/lib/auth'
 import { parseBody, slotUpdateSchema, slotUpdateAdminSchema } from '@/lib/validation'
 
 export async function GET(_: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -11,8 +11,9 @@ export async function GET(_: NextRequest, { params }: { params: Promise<{ id: st
 }
 
 export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const payload = await getAuthUser(req)
-  if (!payload || !['ADMIN', 'MANAGER', 'TECHNICIAN'].includes(payload.role)) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+  const payload_g = await requireRole(req, ['ADMIN', 'MANAGER', 'TECHNICIAN'])
+  if (!payload_g.ok) return payload_g.response
+  const payload = payload_g.user
   const { id } = await params
   // Field whitelist qua zod. TECHNICIAN/MANAGER chỉ được sửa trạng thái vận hành —
   // trước đây raw body cho phép đụng qrCode/stationId/powerKw (giả mạo định danh trụ + billing).
@@ -29,8 +30,8 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
 }
 
 export async function DELETE(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const payload = await getAuthUser(req)
-  if (!payload || payload.role !== 'ADMIN') return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+  const payload_g = await requireRole(req, ['ADMIN'])
+  if (!payload_g.ok) return payload_g.response
   const { id } = await params
   await prisma.slot.delete({ where: { id } })
   return NextResponse.json({ success: true })

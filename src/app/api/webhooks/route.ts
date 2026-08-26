@@ -1,19 +1,21 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getAuthUser } from "@/lib/auth";
+import { requireRole } from "@/lib/auth";
 import { parseBody, webhookCreateSchema } from "@/lib/validation";
 import crypto from "crypto";
 
 export async function GET(req: NextRequest) {
-  const user = await getAuthUser(req);
-  if (!user || user.role !== "ADMIN") return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  const user_g = await requireRole(req, ["ADMIN"]);
+  if (!user_g.ok) return user_g.response;
+  const user = user_g.user;
   const list = await prisma.webhook.findMany({ orderBy: { createdAt: "desc" } });
   return NextResponse.json(list.map(({ secret, ...rest }) => rest));
 }
 
 export async function POST(req: NextRequest) {
-  const user = await getAuthUser(req);
-  if (!user || user.role !== "ADMIN") return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  const user_g = await requireRole(req, ["ADMIN"]);
+  if (!user_g.ok) return user_g.response;
+  const user = user_g.user;
   // Field whitelist + bắt buộc https — giảm bề mặt SSRF (deep-guard private-IP ở tầng delivery)
   const parsed = await parseBody(req, webhookCreateSchema);
   if (!parsed.ok) return parsed.response;

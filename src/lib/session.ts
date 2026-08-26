@@ -1,4 +1,5 @@
 import { prisma } from "./prisma";
+import { genInvoiceNo } from "./id-gen";
 
 export function tierFromPoints(points: number) {
   if (points >= 5000) return "PLATINUM";
@@ -107,7 +108,7 @@ export async function finalizeSession(
   const amount = subtotal - fleetDiscount;
 
   const pointsEarned = Math.floor(amount / 10000);
-  const invoiceNo = `EV${Date.now().toString(36).toUpperCase()}${Math.floor(Math.random() * 100)}`;
+  const invoiceNo = genInvoiceNo();
 
   const invoice = await prisma.$transaction(async (tx) => {
     // Claim 1 lần: 2 request stop song song chỉ 1 finalize được (chống double invoice)

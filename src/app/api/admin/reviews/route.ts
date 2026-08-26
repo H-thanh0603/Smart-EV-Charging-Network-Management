@@ -3,8 +3,9 @@ import { prisma } from "@/lib/prisma";
 import { requireRole } from "@/lib/auth";
 
 export async function GET(req: NextRequest) {
-  const user = await requireRole(req, ["ADMIN"]);
-  if (!user) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  const user_g = await requireRole(req, ["ADMIN"]);
+  if (!user_g.ok) return user_g.response;
+  const user = user_g.user;
   const reviews = await prisma.review.findMany({
     orderBy: { createdAt: "desc" },
     take: 100,

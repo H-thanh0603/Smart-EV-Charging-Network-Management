@@ -9,8 +9,9 @@ export async function GET(_: NextRequest, { params }: { params: { id: string } }
   return NextResponse.json(station);
 }
 export async function PUT(req: NextRequest, { params }: { params: { id: string } }) {
-  const admin = await requireRole(req, ["ADMIN"]);
-  if (!admin) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  const admin_g = await requireRole(req, ["ADMIN"]);
+  if (!admin_g.ok) return admin_g.response;
+  const admin = admin_g.user;
   // Field whitelist qua zod — trước đây raw body đổ thẳng vào update (mass assignment)
   const parsed = await parseBody(req, stationSchema.partial());
   if (!parsed.ok) return parsed.response;

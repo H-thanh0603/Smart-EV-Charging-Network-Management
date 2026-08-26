@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getAuthUser } from "@/lib/auth";
+import { requireRole } from "@/lib/auth";
 import { parseBody, stationSchema } from "@/lib/validation";
 export const dynamic = "force-dynamic";
 export async function GET() {
@@ -8,8 +8,9 @@ export async function GET() {
   return NextResponse.json(stations);
 }
 export async function POST(req: NextRequest) {
-  const user = await getAuthUser(req);
-  if (!user || user.role !== "ADMIN") return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  const user_g = await requireRole(req, ["ADMIN"]);
+  if (!user_g.ok) return user_g.response;
+  const user = user_g.user;
   // Field whitelist qua zod — trùng chức năng với /api/admin/stations nhưng trước đây
   // route này nhận raw body (mass assignment, thiếu check bắt buộc)
   const parsed = await parseBody(req, stationSchema);

@@ -5,8 +5,9 @@ import { maintenanceUpdateSchema, parseBody } from "@/lib/validation";
 
 export async function PUT(req: NextRequest, { params }: { params: { id: string } }) {
   // Admin + tech xử lý ticket; tech chỉ được phép sửa ticket mình được giao.
-  const user = await requireRole(req, ["ADMIN", "TECHNICIAN"]);
-  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const user_g = await requireRole(req, ["ADMIN", "TECHNICIAN"]);
+  if (!user_g.ok) return user_g.response;
+  const user = user_g.user;
 
   const parsed = await parseBody(req, maintenanceUpdateSchema);
   if (!parsed.ok) return parsed.response;

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getAuthUser } from "@/lib/auth";
+import { getAuthUser, requireRole } from "@/lib/auth";
 import { parseBody, voucherCreateSchema } from "@/lib/validation";
 import { audit } from "@/lib/audit";
 import { getClientIp } from "@/lib/rate-limit";
@@ -23,8 +23,9 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const u = await getAuthUser(req);
-  if (!u || u.role !== "ADMIN") return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  const u_g = await requireRole(req, ["ADMIN"]);
+  if (!u_g.ok) return u_g.response;
+  const u = u_g.user;
 
   const parsed = await parseBody(req, voucherCreateSchema);
   if (!parsed.ok) return parsed.response;

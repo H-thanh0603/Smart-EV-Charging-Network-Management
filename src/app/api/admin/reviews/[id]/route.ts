@@ -3,8 +3,9 @@ import { prisma } from "@/lib/prisma";
 import { requireRole } from "@/lib/auth";
 
 export async function PATCH(req: NextRequest, { params }: { params: { id: string } }) {
-  const user = await requireRole(req, ["ADMIN"]);
-  if (!user) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  const user_g = await requireRole(req, ["ADMIN"]);
+  if (!user_g.ok) return user_g.response;
+  const user = user_g.user;
   const body = await req.json().catch(() => ({}));
   const data: any = {};
   // Boolean coerce — trước đây nhận bất kỳ truthy junk ("yes", object…) từ body
@@ -14,8 +15,9 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
 }
 
 export async function DELETE(req: NextRequest, { params }: { params: { id: string } }) {
-  const user = await requireRole(req, ["ADMIN"]);
-  if (!user) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  const user_g = await requireRole(req, ["ADMIN"]);
+  if (!user_g.ok) return user_g.response;
+  const user = user_g.user;
   const r = await prisma.review.findUnique({ where: { id: params.id } });
   if (!r) return NextResponse.json({ error: "Not found" }, { status: 404 });
   await prisma.review.delete({ where: { id: params.id } });

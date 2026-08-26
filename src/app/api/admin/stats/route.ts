@@ -1,9 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getAuthUser } from "@/lib/auth";
+import { requireRole } from "@/lib/auth";
 export async function GET(req: NextRequest) {
-  const user = await getAuthUser(req);
-  if (!user || user.role !== "ADMIN") return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const user_g = await requireRole(req, ["ADMIN"]);
+  if (!user_g.ok) return user_g.response;
+  const user = user_g.user;
   const [totalUsers, totalStations, totalSlots, activeSessions, totalRevenue, recentSessions] = await Promise.all([
     prisma.user.count(), prisma.station.count(), prisma.slot.count(),
     prisma.chargingSession.count({ where: { status: "ACTIVE" } }),

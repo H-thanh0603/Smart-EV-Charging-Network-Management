@@ -1,4 +1,5 @@
 import jwt from "jsonwebtoken";
+import { NextResponse } from "next/server";
 import { prisma } from "./prisma";
 
 const SECRET = process.env.JWT_SECRET;
@@ -62,16 +63,29 @@ export async function getAuthUser(req: Request): Promise<AuthUser | null> {
   return { id: dbUser.id, email: dbUser.email, role: dbUser.role };
 }
 
-/** @deprecated Dùng getAuthUser — bản này chỉ verify JWT, không check DB. */
-export async function requireUser(req: Request) {
-  const token = getTokenFromRequest(req);
-  if (!token) return null;
-  return verifyToken(token);
-}
+export type RoleGuardResult =
+  | { ok: true; user: AuthUser }
+  | { ok: false; response: NextResponse };
 
-export async function requireRole(req: Request, roles: string[]) {
+/**
+ * Gate theo role với HTTP semantics đúng:
+ * - Không token / token hỏng / token revoked / user đã xoá → 401 Unauthorized
+ * - Đã xác thực nhưng sai role → 403 Forbidden
+ * Dùng thống nhất cho mọi route staff/admin.
+ */
+export async function requireRole(req: Request, roles: string[]): Promise<RoleGuardResult> {
   const user = await getAuthUser(req);
-  if (!user) return null;
-  if (!roles.includes(user.role)) return null;
-  return user;
+  if (!user) {
+    return {
+      ok: false,
+      response: NextResponse.json({ error: "Unauthorized" }, { status: 401 }),
+    };
+  }
+  if (!roles.includes(user.role)) {
+    return {
+      ok: false,
+      response: NextResponse.json({ error: "Forbidden" }, { status: 403 }),
+    };
+  }
+  return { ok: true, user };
 }

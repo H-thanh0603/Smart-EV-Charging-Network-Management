@@ -1,20 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getAuthUser } from "@/lib/auth";
+import { requireRole } from "@/lib/auth";
 import { audit } from "@/lib/audit";
 import { getClientIp } from "@/lib/rate-limit";
 import bcrypt from "bcryptjs";
 import { parseBody, adminUserCreateSchema, adminUserUpdateSchema } from "@/lib/validation";
 
-async function checkAdmin(req: NextRequest) {
-  const u = await getAuthUser(req);
-  if (!u || u.role !== "ADMIN") return null;
-  return u;
-}
-
 export async function GET(req: NextRequest) {
-  const u = await checkAdmin(req);
-  if (!u) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  const u_g = await requireRole(req, ["ADMIN"]);
+  if (!u_g.ok) return u_g.response;
+  const u = u_g.user;
 
   const users = await prisma.user.findMany({
     where: { deletedAt: null },
@@ -25,8 +20,9 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const u = await checkAdmin(req);
-  if (!u) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  const u_g = await requireRole(req, ["ADMIN"]);
+  if (!u_g.ok) return u_g.response;
+  const u = u_g.user;
 
   const parsed = await parseBody(req, adminUserCreateSchema);
   if (!parsed.ok) return parsed.response;
@@ -44,8 +40,9 @@ export async function POST(req: NextRequest) {
 }
 
 export async function PUT(req: NextRequest) {
-  const u = await checkAdmin(req);
-  if (!u) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  const u_g = await requireRole(req, ["ADMIN"]);
+  if (!u_g.ok) return u_g.response;
+  const u = u_g.user;
 
   const parsed = await parseBody(req, adminUserUpdateSchema);
   if (!parsed.ok) return parsed.response;
@@ -68,8 +65,9 @@ export async function PUT(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
-  const u = await checkAdmin(req);
-  if (!u) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  const u_g = await requireRole(req, ["ADMIN"]);
+  if (!u_g.ok) return u_g.response;
+  const u = u_g.user;
 
   const { searchParams } = new URL(req.url);
   const id = searchParams.get("id");

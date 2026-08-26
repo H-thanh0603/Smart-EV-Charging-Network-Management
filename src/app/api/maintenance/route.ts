@@ -27,8 +27,9 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   // Chỉ ADMIN/TECHNICIAN tạo ticket + chuyển slot sang MAINTENANCE.
-  const user = await requireRole(req, ["ADMIN", "TECHNICIAN"]);
-  if (!user) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  const user_g = await requireRole(req, ["ADMIN", "TECHNICIAN"]);
+  if (!user_g.ok) return user_g.response;
+  const user = user_g.user;
 
   const parsed = await parseBody(req, maintenanceCreateSchema);
   if (!parsed.ok) return parsed.response;
