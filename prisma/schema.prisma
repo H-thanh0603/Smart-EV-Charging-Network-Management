@@ -92,6 +92,8 @@ model Slot {
   reservations Reservation[]
   sessions     ChargingSession[]
   maintenanceTickets MaintenanceTicket[]
+
+  @@index([stationId])
 }
 
 model Reservation {
@@ -113,6 +115,8 @@ model Reservation {
   recurring RecurringReservation? @relation(fields: [recurringId], references: [id])
 
   @@index([slotId, status, startTime])
+  // Query lịch sử đặt chỗ theo user + lọc thời gian
+  @@index([userId, startTime])
 }
 
 model RecurringReservation {
@@ -202,6 +206,8 @@ model WalletTransaction {
   user User @relation(fields: [userId], references: [id])
 
   @@index([userId])
+  // Lookup giao dịch ví theo payment (đối soát VNPay)
+  @@index([paymentId])
 }
 
 model Payment {
@@ -328,6 +334,9 @@ model VoucherUsage {
 
   voucher Voucher @relation(fields: [voucherId], references: [id])
   user    User    @relation(fields: [userId], references: [id])
+
+  @@unique([voucherId, userId, invoiceId])
+  @@index([voucherId, userId])
 }
 
 model PushSubscription {

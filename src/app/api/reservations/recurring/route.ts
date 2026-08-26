@@ -66,10 +66,16 @@ export async function POST(req: NextRequest) {
         }
       });
       if (!conflict) {
-        await prisma.reservation.create({
-          data: { userId: user.id, slotId, startTime: resStart, endTime: resEnd, status: "PENDING", recurringId: recurring.id }
-        });
-        created.push(resStart.toISOString());
+        try {
+          await prisma.reservation.create({
+            data: { userId: user.id, slotId, startTime: resStart, endTime: resEnd, status: "PENDING", recurringId: recurring.id }
+          });
+          created.push(resStart.toISOString());
+        } catch (e: any) {
+          // Exclusion constraint reservation_no_overlap bắt race khi ai đó vừa đặt
+          // mất khung giờ giữa lúc check và create → bỏ qua ngày này
+          if (!(e?.code === "23P01" || /exclusion constraint/i.test(String(e?.message)))) throw e;
+        }
       }
     }
   }

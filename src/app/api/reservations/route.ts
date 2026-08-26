@@ -56,6 +56,15 @@ export async function POST(req: NextRequest) {
   } catch (e: any) {
     if (e?.message === "SLOT_CONFLICT")
       return NextResponse.json({ error: "Slot đã được đặt trong khung giờ này" }, { status: 409 });
+    // Safety-net tầng DB: exclusion constraint reservation_no_overlap bắt race
+    // mà findFirst phía trên không chặn nổi (2 request song song)
+    if (
+      e?.code === "23P01" ||
+      /exclusion constraint/i.test(String(e?.message)) ||
+      /reservation_no_overlap/.test(String(e?.meta?.message ?? ""))
+    ) {
+      return NextResponse.json({ error: "Slot đã được đặt trong khung giờ này" }, { status: 409 });
+    }
     return NextResponse.json({ error: "Lỗi tạo đặt chỗ" }, { status: 500 });
   }
 }

@@ -68,9 +68,34 @@ export async function DELETE(req: NextRequest) {
   const id = searchParams.get("id");
   if (!id) return NextResponse.json({ error: "Thiếu id" }, { status: 400 });
 
-  // Delete slots first (foreign key)
-  await prisma.slot.deleteMany({ where: { stationId: id } });
-  await prisma.station.delete({ where: { id } });
+  // Data integrity: trạm đã có lịch sử (đặt chỗ/phiên sạc/ticket/review) thì
+  // KHÔNG được xoá cứng — trước đây delete slots + station gây orphan/mất hoá đơn
+  // hoặc FK violation 500. Đề nghị vô hiệu hoá (status INACTIVE) thay vì xoá.
+  const [slots, tickets, reviews] = await Promise.all([
+    prisma.slot.count({ where: { stationId: id } }),
+    prisma.maintenanceTicket.count({ where: { stationId: id } }),
+    prisma.review.count({ where: { stationId: id } }),
+  ]);
+  const [reservations, sessions] = await Promise.all([
+    slots ? prisma.reservation.count({ where: { slot: { stationId: id } } }) : Promise.resolve(0),
+    slots ? prisma.chargingSession.count({ where: { slot: { stationId: id } } }) : Promise.resolve(0),
+  ]);
+  if (reservations > 0 || sessions > 0 || tickets > 0 || reviews > 0) {
+    return NextResponse.json(
+      {
+        error:
+          `Trạm có lịch sử dữ liệu (${sessions} phiên sạc, ${reservations} đặt chỗ, ${tickets} ticket, ${reviews} review). ` +
+          `Không thể xoá — hãy set status \"INACTIVE\" để ngừng hoạt động.`,
+      },
+      { status: 409 }
+    );
+  }
+
+  // Trạm trơn: xoá slot rác rồi mới xoá trạm
+  await prisma.$transaction([
+    prisma.slot.deleteMany({ where: { stationId: id } }),
+    prisma.station.delete({ where: { id } }),
+  ]);
   await audit({ actorId: u.id, role: u.role, action: "DELETE", entity: "Station", entityId: id, ip: getClientIp(req) });
   return NextResponse.json({ ok: true });
 }
