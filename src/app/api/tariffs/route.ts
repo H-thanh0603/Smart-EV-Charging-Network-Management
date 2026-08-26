@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireRole } from "@/lib/auth";
 import { parseBody, tariffSchema } from "@/lib/validation";
+import { invalidateTariffCache } from "@/lib/session";
 import { audit } from "@/lib/audit";
 import { getClientIp } from "@/lib/rate-limit";
 
@@ -21,6 +22,7 @@ export async function POST(req: NextRequest) {
   if (parsed.data.startHour >= parsed.data.endHour)
     return NextResponse.json({ error: "startHour phải nhỏ hơn endHour" }, { status: 400 });
   const tariff = await prisma.tariff.create({ data: parsed.data });
+  invalidateTariffCache();
   await audit({ actorId: user.id, role: user.role, action: "CREATE", entity: "Tariff", entityId: tariff.id, detail: `${tariff.name} ${tariff.startHour}-${tariff.endHour}h`, ip: getClientIp(req) });
   return NextResponse.json(tariff);
 }

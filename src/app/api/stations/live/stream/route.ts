@@ -5,6 +5,11 @@ import { getLiveStations } from "@/lib/live";
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
+// Cap số kết nối SSE mỗi user trên instance này — chống mở N tab/script
+// bơm connection + interval poll DB 3s/lượt (per-instance; đủ mức demo scale)
+const MAX_STREAMS_PER_USER = 5;
+const openStreams = new Map<string, number>();
+
 /**
  * SSE stream trạng thái trạm/slot realtime.
  * Client mở 1 kết nối EventSource (gửi cookie ev_token), server đẩy dữ liệu khi có thay đổi
@@ -13,6 +18,12 @@ export const runtime = "nodejs";
 export async function GET(req: NextRequest) {
   const u = await getAuthUser(req);
   if (!u) return new Response("Unauthorized", { status: 401 });
+
+  const current = openStreams.get(u.id) ?? 0;
+  if (current >= MAX_STREAMS_PER_USER) {
+    return new Response("Too many live streams", { status: 429 });
+  }
+  openStreams.set(u.id, current + 1);
 
   const encoder = new TextEncoder();
   const POLL_MS = 3000;
@@ -61,6 +72,9 @@ export async function GET(req: NextRequest) {
         if (closed) return;
         closed = true;
         clearInterval(interval);
+        const n = openStreams.get(u.id) ?? 1;
+        if (n <= 1) openStreams.delete(u.id);
+        else openStreams.set(u.id, n - 1);
         try {
           controller.close();
         } catch {

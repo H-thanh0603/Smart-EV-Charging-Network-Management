@@ -1,7 +1,9 @@
 // Reset + seed DB test trước mỗi test file. Chạy qua tsx với DATABASE_URL trỏ tests/test.db.
 import { prisma } from "../src/lib/prisma";
+import { invalidateTariffCache } from "../src/lib/session";
 
 export async function resetDb() {
+  invalidateTariffCache();
   // Xóa theo thứ tự FK
   await prisma.invoice.deleteMany();
   await prisma.chargingSession.deleteMany();

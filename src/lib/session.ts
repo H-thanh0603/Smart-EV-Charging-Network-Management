@@ -11,6 +11,20 @@ export function tierFromPoints(points: number) {
 type TariffShape = { startHour: number; endHour: number; ratePerKwh: number };
 const FALLBACK_RATE = 3210;
 
+// Cache tariff 60s — bảng này gần như tĩnh, finalizeSession gọi mỗi lần kết thúc
+// phiên sạc (kể cả qua OCPP/cron) nên bỏ được 1 query/lần tính tiền.
+let tariffCache: { data: TariffShape[]; exp: number } | null = null;
+async function getActiveTariffs(): Promise<TariffShape[]> {
+  if (tariffCache && tariffCache.exp > Date.now()) return tariffCache.data;
+  const data = await prisma.tariff.findMany({ where: { active: true } });
+  tariffCache = { data, exp: Date.now() + 60_000 };
+  return data;
+}
+/** Admin đổi tariff cần gọi để không phục vụ giá cũ trong 60s. Test dùng trong resetDb. */
+export function invalidateTariffCache() {
+  tariffCache = null;
+}
+
 /**
  * Tính cước theo khung giờ khi session trải qua nhiều tariff (vd 22h→6h xuyên đêm).
  * Chia khoảng [start, end] thành các phân đoạn theo ranh giới giờ nguyên, prorate
@@ -99,7 +113,7 @@ export async function finalizeSession(
       : +(durationHours * session.slot.powerKw * 0.9).toFixed(3);
 
   // Tariff chia theo khung giờ — prorate năng lượng theo thời gian mỗi đoạn
-  const tariffs = await prisma.tariff.findMany({ where: { active: true } });
+  const tariffs = await getActiveTariffs();
   const subtotal = computeEnergyCost(tariffs, new Date(session.startTime), endTime, energyKwh);
 
   // Chiết khấu fleet (vd: tài xế Xanh SM)
