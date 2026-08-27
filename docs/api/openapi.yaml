@@ -1,0 +1,769 @@
+openapi: 3.1.0
+info:
+  title: V-GREEN Smart EV Charging API
+  description: |
+    API documentation for V-GREEN Smart EV Charging Network Management System.
+    
+    ## Authentication
+    All endpoints require JWT token in Authorization header: `Bearer <token>`
+    
+    ## Roles
+    - `ADMIN` - Full system access
+    - `OPERATOR` - Station owner, manage own stations
+    - `TECHNICIAN` - Field engineer, maintenance tasks
+    - `DRIVER` - Fleet driver
+    - `CUSTOMER` - End user
+    
+    ## Rate Limits
+    - API: 10 requests/second
+    - OCPP: 30 messages/second
+  version: 1.0.0
+  contact:
+    name: V-GREEN Support
+    email: support@vgreen.vn
+
+servers:
+  - url: http://localhost:3000
+    description: Development
+  - url: https://api.vgreen.vn
+    description: Production
+
+tags:
+  - name: Auth
+    description: Authentication & authorization
+  - name: Stations
+    description: Charging station management
+  - name: Sessions
+    description: Charging session management
+  - name: Payments
+    description: Payment & invoice management
+  - name: Wallet
+    description: User wallet operations
+  - name: Users
+    description: User management (Admin)
+  - name: Admin
+    description: Admin dashboard & operations
+  - name: Operator
+    description: Station operator portal
+  - name: OCPP
+    description: OCPP 1.6 J backend
+  - name: Reviews
+    description: Station reviews
+  - name: Fleets
+    description: Enterprise fleet management
+  - name: Vouchers
+    description: Voucher & promotion management
+  - name: Loyalty
+    description: Loyalty points & rewards
+  - name: Maintenance
+    description: Maintenance tickets
+
+paths:
+  # ==================== AUTH ====================
+  /api/auth/login:
+    post:
+      tags: [Auth]
+      summary: Login with email/password
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email:
+                  type: string
+                  format: email
+                password:
+                  type: string
+                  format: password
+      responses:
+        '200':
+          description: Login successful
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  token:
+                    type: string
+                  user:
+                    $ref: '#/components/schemas/User'
+
+  /api/auth/logout:
+    post:
+      tags: [Auth]
+      summary: Logout
+      security:
+        - bearerAuth: []
+
+  /api/auth/register:
+    post:
+      tags: [Auth]
+      summary: Register new user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, email, password, phone]
+              properties:
+                name:
+                  type: string
+                email:
+                  type: string
+                  format: email
+                password:
+                  type: string
+                  format: password
+                phone:
+                  type: string
+                role:
+                  type: string
+                  enum: [CUSTOMER, DRIVER, OPERATOR]
+                  default: CUSTOMER
+
+  # ==================== STATIONS ====================
+  /api/stations:
+    get:
+      tags: [Stations]
+      summary: List all stations
+      parameters:
+        - name: city
+          in: query
+          schema:
+            type: string
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [ACTIVE, MAINTENANCE, INACTIVE]
+        - name: connectorType
+          in: query
+          schema:
+            type: string
+            enum: [CCS2, CHADEMO, TYPE2, GB/T]
+        - name: search
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: List of stations
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  stations:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Station'
+
+  /api/stations/{id}:
+    get:
+      tags: [Stations]
+      summary: Get station details
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Station details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StationDetail'
+
+  /api/stations/{id}/slots:
+    get:
+      tags: [Stations]
+      summary: Get station slots
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: List of slots
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  slots:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Slot'
+
+  # ==================== SESSIONS ====================
+  /api/sessions:
+    get:
+      tags: [Sessions]
+      summary: List charging sessions
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [ACTIVE, COMPLETED, FAILED, EXPIRED]
+        - name: stationId
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: List of sessions
+
+  /api/sessions/start:
+    post:
+      tags: [Sessions]
+      summary: Start a charging session
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [slotId, vehicleId]
+              properties:
+                slotId:
+                  type: string
+                vehicleId:
+                  type: string
+
+  /api/sessions/{id}/stop:
+    post:
+      tags: [Sessions]
+      summary: Stop a charging session
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+
+  # ==================== PAYMENTS ====================
+  /api/payments:
+    get:
+      tags: [Payments]
+      summary: List payment transactions
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [PENDING, PAID, FAILED, REFUNDED]
+        - name: method
+          in: query
+          schema:
+            type: string
+            enum: [WALLET, VNPAY, MOMO, CASH]
+
+  /api/payments/{id}/pay:
+    post:
+      tags: [Payments]
+      summary: Process payment
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                method:
+                  type: string
+                  enum: [WALLET, VNPAY, MOMO]
+
+  # ==================== WALLET ====================
+  /api/wallet:
+    get:
+      tags: [Wallet]
+      summary: Get wallet balance
+      security:
+        - bearerAuth: []
+
+  /api/wallet/deposit:
+    post:
+      tags: [Wallet]
+      summary: Deposit funds
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [amount, method]
+              properties:
+                amount:
+                  type: number
+                  minimum: 10000
+                method:
+                  type: string
+                  enum: [VNPAY, MOMO, BANK_TRANSFER]
+
+  /api/wallet/transactions:
+    get:
+      tags: [Wallet]
+      summary: List wallet transactions
+      security:
+        - bearerAuth: []
+
+  # ==================== ADMIN ====================
+  /api/admin/stats:
+    get:
+      tags: [Admin]
+      summary: Get dashboard statistics
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Dashboard stats
+
+  /api/admin/users:
+    get:
+      tags: [Admin, Users]
+      summary: List all users
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: role
+          in: query
+          schema:
+            type: string
+            enum: [ADMIN, OPERATOR, TECHNICIAN, DRIVER, CUSTOMER]
+
+  /api/admin/stations:
+    get:
+      tags: [Admin, Stations]
+      summary: List all stations (Admin)
+      security:
+        - bearerAuth: []
+
+  /api/admin/revenue/report:
+    get:
+      tags: [Admin]
+      summary: Get revenue split report
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: start
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: end
+          in: query
+          schema:
+            type: string
+            format: date-time
+      responses:
+        '200':
+          description: Revenue report with operator/platform/fleet splits
+
+  /api/admin/sla:
+    get:
+      tags: [Admin]
+      summary: Get SLA dashboard
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: SLA metrics (uptime, MTBF, MTTR)
+
+  /api/admin/onboarding:
+    get:
+      tags: [Admin]
+      summary: List onboarding stations
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [DRAFT, PENDING_REVIEW, UNDER_INSPECTION, CONFIGURING, TESTING, ACTIVE]
+
+    post:
+      tags: [Admin]
+      summary: Create onboarding station
+      security:
+        - bearerAuth: []
+
+    put:
+      tags: [Admin]
+      summary: Update onboarding status
+      security:
+        - bearerAuth: []
+
+  /api/admin/disputes:
+    get:
+      tags: [Admin]
+      summary: List customer disputes
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [OPEN, UNDER_REVIEW, RESOLVED, CLOSED]
+
+    put:
+      tags: [Admin]
+      summary: Update dispute status
+      security:
+        - bearerAuth: []
+
+  /api/admin/live/stream:
+    get:
+      tags: [Admin]
+      summary: SSE realtime dashboard stream
+      security:
+        - bearerAuth: []
+      description: |
+        Server-Sent Events endpoint for realtime monitoring.
+        
+        Events:
+        - `session` - Active sessions update (every 5s)
+        - `chargepoint` - Charge point status (every 5s)
+        - `revenue` - Today's revenue (every 5s)
+        - `alert` - Maintenance alerts (every 5s)
+        - `heartbeat` - Keepalive (every 15s)
+        
+        Client usage:
+        ```javascript
+        const es = new EventSource('/api/admin/live/stream');
+        es.addEventListener('session', (e) => {
+          const data = JSON.parse(e.data);
+          console.log('Active sessions:', data.count);
+        });
+        ```
+
+  # ==================== OPERATOR ====================
+  /api/operator/stats:
+    get:
+      tags: [Operator]
+      summary: Get operator dashboard stats
+      security:
+        - bearerAuth: []
+
+  /api/operator/stations:
+    get:
+      tags: [Operator]
+      summary: List operator's stations
+      security:
+        - bearerAuth: []
+
+  /api/operator/sessions:
+    get:
+      tags: [Operator]
+      summary: List operator's sessions
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [ACTIVE, COMPLETED, ALL]
+
+  /api/operator/revenue:
+    get:
+      tags: [Operator]
+      summary: Get operator revenue breakdown
+      security:
+        - bearerAuth: []
+
+  /api/operator/maintenance:
+    get:
+      tags: [Operator]
+      summary: List operator's maintenance tickets
+      security:
+        - bearerAuth: []
+
+  # ==================== OCPP ====================
+  /ocpp/{chargePointId}:
+    get:
+      tags: [OCPP]
+      summary: OCPP 1.6 J WebSocket endpoint
+      description: |
+        WebSocket endpoint for OCPP 1.6 J communication.
+        
+        Supported messages:
+        - BootNotification
+        - Heartbeat
+        - Authorize
+        - StartTransaction
+        - StopTransaction
+        - MeterValues
+        - StatusNotification
+        - DiagnosticsStatusNotification
+        - FirmwareStatusNotification
+
+  /api/health:
+    get:
+      tags: [OCPP]
+      summary: Health check endpoint
+      responses:
+        '200':
+          description: Service health status
+
+  # ==================== REVIEWS ====================
+  /api/reviews:
+    get:
+      tags: [Reviews]
+      summary: List station reviews
+      parameters:
+        - name: stationId
+          in: query
+          schema:
+            type: string
+
+    post:
+      tags: [Reviews]
+      summary: Create a review
+      security:
+        - bearerAuth: []
+
+  # ==================== FLEETS ====================
+  /api/fleets:
+    get:
+      tags: [Fleets]
+      summary: List fleets
+      security:
+        - bearerAuth: []
+
+  # ==================== VOUCHERS ====================
+  /api/vouchers:
+    get:
+      tags: [Vouchers]
+      summary: List available vouchers
+      security:
+        - bearerAuth: []
+
+  /api/vouchers/redeem:
+    post:
+      tags: [Vouchers]
+      summary: Redeem a voucher
+      security:
+        - bearerAuth: []
+
+  # ==================== LOYALTY ====================
+  /api/loyalty:
+    get:
+      tags: [Loyalty]
+      summary: Get loyalty status
+      security:
+        - bearerAuth: []
+
+  /api/loyalty/redeem:
+    post:
+      tags: [Loyalty]
+      summary: Redeem loyalty points
+      security:
+        - bearerAuth: []
+
+  # ==================== MAINTENANCE ====================
+  /api/maintenance:
+    get:
+      tags: [Maintenance]
+      summary: List maintenance tickets
+      security:
+        - bearerAuth: []
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+    User:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        email:
+          type: string
+          format: email
+        phone:
+          type: string
+        role:
+          type: string
+          enum: [ADMIN, OPERATOR, TECHNICIAN, DRIVER, CUSTOMER]
+        loyaltyPoints:
+          type: integer
+        loyaltyTier:
+          type: string
+          enum: [BRONZE, SILVER, GOLD, PLATINUM, DIAMOND]
+
+    Station:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        address:
+          type: string
+        city:
+          type: string
+        lat:
+          type: number
+        lng:
+          type: number
+        status:
+          type: string
+          enum: [ACTIVE, MAINTENANCE, INACTIVE]
+        totalSlots:
+          type: integer
+        availableSlots:
+          type: integer
+
+    StationDetail:
+      allOf:
+        - $ref: '#/components/schemas/Station'
+        - type: object
+          properties:
+            slots:
+              type: array
+              items:
+                $ref: '#/components/schemas/Slot'
+            operator:
+              type: object
+              properties:
+                name:
+                  type: string
+
+    Slot:
+      type: object
+      properties:
+        id:
+          type: string
+        slotNumber:
+          type: string
+        connectorType:
+          type: string
+          enum: [CCS2, CHADEMO, TYPE2, GB/T]
+        powerKw:
+          type: number
+        status:
+          type: string
+          enum: [AVAILABLE, OCCUPIED, CHARGING, MAINTENANCE, OFFLINE, FAULTED]
+        pricePerKwh:
+          type: number
+
+    ChargingSession:
+      type: object
+      properties:
+        id:
+          type: string
+        status:
+          type: string
+          enum: [ACTIVE, COMPLETED, FAILED, EXPIRED]
+        startTime:
+          type: string
+          format: date-time
+        endTime:
+          type: string
+          format: date-time
+        energyKwh:
+          type: number
+        amount:
+          type: number
+
+    Invoice:
+      type: object
+      properties:
+        id:
+          type: string
+        amount:
+          type: number
+        status:
+          type: string
+          enum: [PENDING, PAID, FAILED, REFUNDED]
+        method:
+          type: string
+          enum: [WALLET, VNPAY, MOMO, CASH]
+        paidAt:
+          type: string
+          format: date-time
+
+    Wallet:
+      type: object
+      properties:
+        id:
+          type: string
+        balance:
+          type: number
+        currency:
+          type: string
+          default: VND
+
+    MaintenanceTicket:
+      type: object
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        description:
+          type: string
+        status:
+          type: string
+          enum: [OPEN, IN_PROGRESS, WAITING_PARTS, RESOLVED, CLOSED]
+        priority:
+          type: string
+          enum: [LOW, MEDIUM, HIGH, CRITICAL]
+        stationId:
+          type: string
+        assignedToId:
+          type: string
+
+    Dispute:
+      type: object
+      properties:
+        id:
+          type: string
+        category:
+          type: string
+          enum: [PAYMENT_ERROR, CHARGING_ERROR, STATION_OFFLINE, VOUCHER_ISSUE, EQUIPMENT_FAULT, DUPLICATE_INVOICE, OTHER]
+        description:
+          type: string
+        status:
+          type: string
+          enum: [OPEN, UNDER_REVIEW, EVIDENCE_COLLECTION, RESOLUTION, ESCALATED, REFUNDED, COMPENSATED, REJECTED, CLOSED]
+        resolution:
+          type: string
+        refundAmount:
+          type: number
+        compensationPoints:
+          type: integer

@@ -5,6 +5,7 @@ import CustomerShell from "./shells/CustomerShell";
 import AdminShell from "./shells/AdminShell";
 import TechnicianShell from "./shells/TechnicianShell";
 import DriverShell from "./shells/DriverShell";
+import OperatorShell from "./shells/OperatorShell";
 
 export default function RoleShell({ children, title }: { children: React.ReactNode; title?: string }) {
   const router = useRouter();
@@ -22,6 +23,7 @@ export default function RoleShell({ children, title }: { children: React.ReactNo
   const role = user.role;
 
   if (role === "ADMIN") return <AdminShell title={title} user={user}>{children}</AdminShell>;
+  if (role === "OPERATOR") return <OperatorShell title={title} user={user}>{children}</OperatorShell>;
   if (role === "TECHNICIAN") return <TechnicianShell title={title} user={user}>{children}</TechnicianShell>;
   if (role === "DRIVER") return <DriverShell title={title} user={user}>{children}</DriverShell>;
   return <CustomerShell title={title} user={user}>{children}</CustomerShell>;
