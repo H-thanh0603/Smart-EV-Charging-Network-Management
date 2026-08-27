@@ -1,0 +1,62 @@
+{
+  "testRunner": {
+    "$0": "jest",
+    "config": "mobile/jest.config.js"
+  },
+  "apps": {
+    "ios.debug": {
+      "type": "ios.app",
+      "binaryPath": "mobile/ios/build/Build/Products/Debug-iphonesimulator/VGreenMobile.app",
+      "build": "cd mobile && npx expo run:ios --configuration Debug",
+      "start": "cd mobile && npx expo start"
+    },
+    "ios.release": {
+      "type": "ios.app",
+      "binaryPath": "mobile/ios/build/Build/Products/Release-iphonesimulator/VGreenMobile.app",
+      "build": "cd mobile && npx expo run:ios --configuration Release"
+    },
+    "android.debug": {
+      "type": "android.apk",
+      "binaryPath": "mobile/android/app/build/outputs/apk/debug/app-debug.apk",
+      "build": "cd mobile && npx expo run:android --variant debug",
+      "start": "cd mobile && npx expo start"
+    },
+    "android.release": {
+      "type": "android.apk",
+      "binaryPath": "mobile/android/app/build/outputs/apk/release/app-release.apk",
+      "build": "cd mobile && npx expo run:android --variant release"
+    }
+  },
+  "devices": {
+    "simulator": {
+      "type": "ios.simulator",
+      "device": {
+        "type": "iPhone 15"
+      }
+    },
+    "emulator": {
+      "type": "android.emulator",
+      "device": {
+        "avdName": "Pixel_7_API_34"
+      }
+    }
+  },
+  " configurations": {
+    "ios.sim.debug": {
+      "device": "simulator",
+      "app": "ios.debug"
+    },
+    "ios.sim.release": {
+      "device": "simulator",
+      "app": "ios.release"
+    },
+    "android.emu.debug": {
+      "device": "emulator",
+      "app": "android.debug"
+    },
+    "android.emu.release": {
+      "device": "emulator",
+      "app": "android.release"
+    }
+  }
+}

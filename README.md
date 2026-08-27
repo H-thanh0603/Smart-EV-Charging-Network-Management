@@ -1,62 +1,157 @@
-# EV Charging Network Management
+# V-GREEN Smart EV Charging Network Management
 
-Hệ thống quản lý mạng lưới trạm sạc xe điện — đặt lịch, sạc, ví điện tử, tích điểm loyalty, đội xe tài xế, admin dashboard. Next.js + Prisma (SQLite/libsql) + OCPP 1.6-J.
+A comprehensive EV charging network management system built with Next.js 14, Prisma 7, PostgreSQL, Redis, and OCPP 1.6 J.
 
-## Tính năng
+## Architecture
 
-- **Khách hàng:** tìm trạm theo bản đồ/khoảng cách, check-in bằng mã QR, theo dõi phiên sạc realtime, ví điện tử (nạp VNPay, VP Bank QR), voucher, tích điểm loyalty, đánh giá trạm.
-- **Tài xế (Xanh SM):** đội xe, mức tiêu hao, thu nhập.
-- **Kỹ thuật:** tiếp nhận + xử lý phiếu bảo trì trạm.
-- **Admin:** quản lý trạm/trụ, khung giá, phiếu bảo trì, voucher, doanh thu (biểu đồ), giám sát realtime (SSE), webhooks, API keys.
-- **OCPP 1.6-J:** Central System (WebSocket `:9220`) + charge point simulator, energy từ MeterValues chảy đúng pipeline tính cước + tích điểm.
+```
+┌─────────────────────────────────────────────────────────────────┐
+│                        V-GREEN System                           │
+├─────────────────────────────────────────────────────────────────┤
+│                                                                 │
+│  ┌──────────────┐  ┌──────────────┐  ┌──────────────────────┐  │
+│  │  Mobile App  │  │  Web Admin   │  │  Station Operator    │  │
+│  │  (Expo RN)   │  │  (Next.js)   │  │  Portal (Next.js)    │  │
+│  └──────┬───────┘  └──────┬───────┘  └──────────┬───────────┘  │
+│         │                 │                      │               │
+│         └─────────────────┼──────────────────────┘               │
+│                           │                                      │
+│                    ┌──────▼──────┐                               │
+│                    │   Next.js   │                               │
+│                    │   API       │                               │
+│                    │   Routes    │                               │
+│                    └──────┬──────┘                               │
+│                           │                                      │
+│         ┌─────────────────┼─────────────────┐                    │
+│         │                 │                 │                    │
+│  ┌──────▼──────┐  ┌──────▼──────┐  ┌──────▼──────┐             │
+│  │  PostgreSQL │  │    Redis    │  │  OCPP 1.6 J │             │
+│  │  Database   │  │   Cache     │  │   Server    │             │
+│  └─────────────┘  └─────────────┘  └─────────────┘             │
+│                                                                 │
+└─────────────────────────────────────────────────────────────────┘
+```
 
-## Cài đặt
+## Features
+
+### Backend
+- **50+ API Routes** — Auth, Stations, Sessions, Payments, Wallet, Loyalty, Vouchers
+- **OCPP 1.6 J Backend** — WebSocket server for charge point communication
+- **Business Logic** — Revenue split, dynamic pricing, onboarding workflow, dispute management
+- **Security** — Rate limiting, CSP headers, brute-force protection, JWT with refresh tokens
+
+### Frontend
+- **Admin Dashboard** — 8 pages (stations, users, revenue, SLA, disputes, onboarding)
+- **Operator Portal** — 5 pages (dashboard, stations, sessions, revenue, maintenance)
+- **Mobile App** — 6 screens (login, home, stations, sessions, wallet, profile)
+
+### Infrastructure
+- **CI/CD** — GitHub Actions pipeline (lint → test → build → deploy)
+- **Monitoring** — Prometheus + Grafana dashboards
+- **Backup** — Automated PostgreSQL + Redis backup to S3
+- **Docker** — Multi-stage build with docker-compose
+
+### Testing
+- **Unit Tests** — 36+ tests with Vitest
+- **E2E Tests** — Playwright for web, Detox for mobile
+- **Load Tests** — k6 scripts (load, stress, soak)
+- **Security Audit** — OWASP Top 10 checks
+
+## Quick Start
+
+### Prerequisites
+- Node.js 20+
+- PostgreSQL 16+
+- Redis 7+
+
+### Development
 
 ```bash
+# Install dependencies
 npm install
-cp .env.example .env   # rồi điền DATABASE_URL, VAPID keys
-npx prisma db push
-npx prisma generate
-npx tsx prisma/seed.ts
+
+# Setup database
+npx prisma migrate dev
+npx prisma db seed
+
+# Start development server
 npm run dev
 ```
 
-DB mặc định nằm tại `prisma/dev.db` (SQLite/libsql). Override bằng `DATABASE_URL` trong `.env`.
-
-## Tài khoản mẫu (sau seed)
-
-| Email | Mật khẩu | Vai trò |
-|-------|----------|---------|
-| admin@evcharge.com | 123456 | Admin |
-| customer@evcharge.com | 123456 | Khách (350 pts, 500k VND) |
-| vip@evcharge.com | 123456 | VIP Gold (2,500 pts, 2M VND) |
-| tech@evcharge.com | 123456 | Kỹ thuật |
-
-## Chạy cron tự huỷ đặt chỗ + nhắc sạc
+### Docker
 
 ```bash
-npm run cron:expire          # daemon, tick mỗi 60s
+# Start all services
+docker compose up -d
+
+# Run migrations
+docker compose exec app npx prisma migrate deploy
+
+# Seed database
+docker compose exec app npx prisma db seed
 ```
 
-Huỷ reservation `PENDING` quá 15 phút giờ bắt đầu + gửi thông báo nhắc 15 phút trước giờ sạc. Khoảng tick: `CRON_INTERVAL_MS` env (mặc định 60000). Có thể gắn vào systemd/Task Scheduler cho chạy nền lâu dài.
-
-## OCPP (Central System + simulator)
+## Testing
 
 ```bash
-npm run ocpp:server          # CSMS WebSocket, mặc định :9220 (OCPP_PORT)
-npm run ocpp:sim             # simulator — tự chọn 1 station + khách hàng từ DB
-npm run ocpp:sim -- "<stationId>" customer@evcharge.com
+# Unit tests
+npm test
+
+# E2E tests (requires running server)
+npx playwright test
+
+# Mobile E2E tests (requires simulator)
+cd mobile && npx detox test
+
+# Load tests (requires k6)
+k6 run loadtest/api-load.js
+
+# Security audit
+npx tsx scripts/security-audit.ts
 ```
 
-Flow: `BootNotification → StatusNotification → StartTransaction → MeterValues×N → StopTransaction`. Sau khi chạy, xem hóa đơn + loyalty mới và `/admin/live`.
+## API Documentation
 
-## Tài liệu
+OpenAPI 3.1 specification available at `docs/api/openapi.yaml`.
 
-- `GIOI_THIEU_DO_AN.md` — giới thiệu, phạm vi, mô hình nghiệp vụ.
-- `MO_HINH_HOA_YEU_CAU.md` — use case, lớp, hoạt động, sequence (tạo bằng scripts/`gen_*.py`).
-- `PHAN_TICH_THIET_KE_HE_THONG.md` — phân tích + thiết kế hệ thống.
-- `SETUP.md` — hướng dẫn cài đặt chi tiết + test card VNPay + voucher demo.
+Key endpoints:
+- `POST /api/auth/login` — Login
+- `GET /api/stations` — List stations
+- `POST /api/sessions/start` — Start charging
+- `GET /api/wallet` — Wallet balance
+- `GET /api/health` — Health check
 
-## Scripts
+## Deployment
 
-`npm run dev` · `npm run build` · `npm run start` · `npm run cron:expire` · `npm run ocpp:server` · `npm run ocpp:sim`
+See `docs/deployment.md` for detailed deployment guide.
+
+### Quick Deploy
+
+```bash
+# Deploy to production
+npm run build
+npm start
+```
+
+### Environment Variables
+
+```env
+DATABASE_URL=postgresql://...
+REDIS_URL=redis://...
+JWT_SECRET=your-secret-min-16-chars
+JWT_REFRESH_SECRET=your-refresh-secret-min-16-chars
+NEXT_PUBLIC_API_URL=https://api.vgreen.vn
+```
+
+## Security
+
+- Rate limiting on all API endpoints
+- JWT with 15-minute access tokens + 7-day refresh tokens
+- Brute-force protection (5 attempts → 15min lockout)
+- CSP headers, HSTS, X-Frame-Options
+- Input validation with Zod
+- SQL injection protection via Prisma ORM
+
+## License
+
+Private — V-GREEN © 2024
