@@ -45,6 +45,7 @@ model User {
   fleetId           String?
   fleet             Fleet?  @relation(fields: [fleetId], references: [id])
   vehicles          Vehicle[]
+  ownedStations     Station[]
 }
 
 model Station {
@@ -66,12 +67,17 @@ model Station {
   thumbnailUrl String?
   amenities String?  @default("")
   description String?
+  // Operator ownership — Station belongs to one OPERATOR user
+  operatorId String?
+  operator   User?   @relation(fields: [operatorId], references: [id])
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   slots Slot[]
   maintenanceTickets MaintenanceTicket[]
   reviews Review[]
+
+  @@index([operatorId])
 }
 
 model Slot {

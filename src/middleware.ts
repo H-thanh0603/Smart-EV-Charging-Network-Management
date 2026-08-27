@@ -1,7 +1,52 @@
 import { NextRequest, NextResponse } from "next/server";
 
-// Edge runtime: jsonwebtoken (Node crypto) không chạy — verify HS256 bằng Web Crypto.
-// ponytail: nếu đổi thuật toán JWT (mặc định jsonwebtoken là HS256) thì cập nhật ở đây.
+// ============================================================
+// RATE LIMITER — In-memory sliding window (Edge compatible)
+// Production: dùng Redis-based rate limiting (Upstash/Redis)
+// ============================================================
+const rateLimitMap = new Map<string, { count: number; resetAt: number }>();
+
+function getRateLimitKey(req: NextRequest, prefix: string): string {
+  const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim()
+    || req.headers.get("x-real-ip")
+    || "unknown";
+  return `${prefix}:${ip}`;
+}
+
+function checkRateLimit(
+  key: string,
+  limit: number,
+  windowMs: number
+): { ok: boolean; remaining: number; resetAt: number } {
+  const now = Date.now();
+  const entry = rateLimitMap.get(key);
+
+  if (!entry || now > entry.resetAt) {
+    rateLimitMap.set(key, { count: 1, resetAt: now + windowMs });
+    return { ok: true, remaining: limit - 1, resetAt: now + windowMs };
+  }
+
+  if (entry.count >= limit) {
+    return { ok: false, remaining: 0, resetAt: entry.resetAt };
+  }
+
+  entry.count++;
+  return { ok: true, remaining: limit - entry.count, resetAt: entry.resetAt };
+}
+
+// Cleanup old entries every 5 minutes
+if (typeof setInterval !== "undefined") {
+  setInterval(() => {
+    const now = Date.now();
+    for (const [key, entry] of Array.from(rateLimitMap.entries())) {
+      if (now > entry.resetAt) rateLimitMap.delete(key);
+    }
+  }, 300_000);
+}
+
+// ============================================================
+// EDGE JWT VERIFIER
+// ============================================================
 async function verifyEdge(token: string, secret: string) {
   try {
     const [h, p, s] = token.split(".");
@@ -22,25 +67,66 @@ async function verifyEdge(token: string, secret: string) {
   }
 }
 
+// ============================================================
+// ROLE-BASED ROUTE GUARD
+// ============================================================
 const ROLE_ROUTES: [RegExp, string][] = [
   [/^\/admin/, "ADMIN"],
+  [/^\/operator/, "OPERATOR"],
   [/^\/technician/, "TECHNICIAN"],
   [/^\/driver/, "DRIVER"],
 ];
 const LOGIN_REQUIRED = /^\/(wallet|sessions|reservations|invoices|notifications|history|loyalty|vouchers|profile|scan)/;
 
+// ============================================================
+// SECURITY HEADERS
+// ============================================================
 const SECURITY_HEADERS: Record<string, string> = {
   "X-Frame-Options": "DENY",
   "X-Content-Type-Options": "nosniff",
   "Referrer-Policy": "strict-origin-when-cross-origin",
+  "X-XSS-Protection": "1; mode=block",
+  "X-DNS-Prefetch-Control": "on",
+  "Strict-Transport-Security": "max-age=63072000; includeSubDomains; preload",
+  "Permissions-Policy": "camera=(), microphone=(), geolocation=(self), payment=(self)",
 };
 
+// CSP Policy — relaxed for Next.js inline scripts
+const CSP_DIRECTIVES = [
+  "default-src 'self'",
+  "script-src 'self' 'unsafe-eval' 'unsafe-inline'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob: https:",
+  "font-src 'self' data:",
+  "connect-src 'self' http://localhost:8080 ws://localhost:8080",
+  "frame-ancestors 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+].join("; ");
+
+// ============================================================
+// API RATE LIMIT CONFIGS
+// ============================================================
+const API_RATE_LIMITS: Record<string, { limit: number; windowMs: number }> = {
+  "/api/auth/login": { limit: 5, windowMs: 60_000 },       // 5 attempts/min
+  "/api/auth/register": { limit: 3, windowMs: 60_000 },    // 3 registrations/min
+  "/api/wallet/deposit": { limit: 10, windowMs: 60_000 },  // 10 deposits/min
+  "/api/sessions/start": { limit: 5, windowMs: 60_000 },   // 5 starts/min
+  "/api/vouchers/redeem": { limit: 5, windowMs: 60_000 },  // 5 redeems/min
+};
+
+const DEFAULT_API_LIMIT = { limit: 60, windowMs: 60_000 }; // 60 req/min default
+
+// ============================================================
+// MAIN MIDDLEWARE
+// ============================================================
 export async function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
   const token = req.cookies.get("ev_token")?.value;
   const secret = process.env.JWT_SECRET;
   const user = token && secret ? await verifyEdge(token, secret) : null;
 
+  // --- ROLE-BASED ACCESS CONTROL ---
   let redirect: string | null = null;
   const roleRoute = ROLE_ROUTES.find(([re]) => re.test(pathname));
   if (roleRoute) {
@@ -52,12 +138,61 @@ export async function middleware(req: NextRequest) {
 
   if (redirect) return NextResponse.redirect(new URL(redirect, req.url));
 
+  // --- API RATE LIMITING ---
+  if (pathname.startsWith("/api/")) {
+    // Skip health check and static assets
+    if (pathname === "/api/health" || pathname === "/api/ocpp/health") {
+      return NextResponse.next();
+    }
+
+    // Find matching rate limit config
+    const matchedConfig = Object.entries(API_RATE_LIMITS).find(([pattern]) =>
+      pathname.startsWith(pattern)
+    );
+    const config = matchedConfig ? matchedConfig[1] : DEFAULT_API_LIMIT;
+
+    const rlKey = getRateLimitKey(req, pathname);
+    const rl = checkRateLimit(rlKey, config.limit, config.windowMs);
+
+    if (!rl.ok) {
+      return NextResponse.json(
+        {
+          error: "Too many requests",
+          retryAfter: Math.ceil((rl.resetAt - Date.now()) / 1000),
+        },
+        {
+          status: 429,
+          headers: {
+            "Retry-After": String(Math.ceil((rl.resetAt - Date.now()) / 1000)),
+            "X-RateLimit-Limit": String(config.limit),
+            "X-RateLimit-Remaining": "0",
+            "X-RateLimit-Reset": String(Math.ceil(rl.resetAt / 1000)),
+          },
+        }
+      );
+    }
+
+    // Continue with rate limit headers
+    const res = NextResponse.next();
+    res.headers.set("X-RateLimit-Limit", String(config.limit));
+    res.headers.set("X-RateLimit-Remaining", String(rl.remaining));
+    res.headers.set("X-RateLimit-Reset", String(Math.ceil(rl.resetAt / 1000)));
+
+    // Security headers
+    for (const [k, v] of Object.entries(SECURITY_HEADERS)) res.headers.set(k, v);
+    res.headers.set("Content-Security-Policy", CSP_DIRECTIVES);
+
+    return res;
+  }
+
+  // --- PAGE SECURITY HEADERS ---
   const res = NextResponse.next();
   for (const [k, v] of Object.entries(SECURITY_HEADERS)) res.headers.set(k, v);
+  res.headers.set("Content-Security-Policy", CSP_DIRECTIVES);
+
   return res;
 }
 
 export const config = {
-  // Bỏ /api — API route tự guard bằng getTokenFromRequest + verifyToken
   matcher: ["/((?!api|_next/static|_next/image|favicon.ico).*)"],
 };

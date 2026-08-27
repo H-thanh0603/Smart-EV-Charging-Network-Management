@@ -1,35 +1,82 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import bcrypt from "bcryptjs";
-import { signToken } from "@/lib/auth";
+import {
+  signAccessToken,
+  signRefreshToken,
+  setAuthCookies,
+  checkBruteForce,
+  recordFailedLogin,
+  clearLoginAttempts,
+} from "@/lib/auth";
 import { parseBody, loginSchema } from "@/lib/validation";
-import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
+import { logger } from "@/lib/logger";
+
+export const dynamic = "force-dynamic";
 
 export async function POST(req: NextRequest) {
-  try {
-    const limited = await checkRateLimit(`login:${getClientIp(req)}`, 5, 60_000);
-    if (limited) return limited;
+  const log = logger.request(req);
+  const start = Date.now();
 
+  try {
     const parsed = await parseBody(req, loginSchema);
     if (!parsed.ok) return parsed.response;
     const { email, password } = parsed.data;
-    const user = await prisma.user.findUnique({ where: { email } });
-    if (!user || user.deletedAt) return NextResponse.json({ error: "Sai email hoặc mật khẩu" }, { status: 401 });
-    const valid = await bcrypt.compare(password, user.password);
-    if (!valid) return NextResponse.json({ error: "Sai email hoặc mật khẩu" }, { status: 401 });
-    if (!user.emailVerified) return NextResponse.json({ error: "Vui lòng xác minh email trước khi đăng nhập" }, { status: 403 });
-    const token = signToken({ id: user.id, email: user.email, role: user.role, ver: user.tokenVersion });
 
-    const response = NextResponse.json({ token, user: { id: user.id, email: user.email, name: user.name, role: user.role } });
-    response.cookies.set("ev_token", token, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
-      maxAge: 7 * 24 * 60 * 60,
-      path: "/",
+    // Brute-force protection
+    const bf = checkBruteForce(email);
+    if (!bf.allowed) {
+      log.warn("Login blocked by brute-force protection", { email });
+      return NextResponse.json(
+        { error: "Tài khoản tạm thời bị khóa. Thử lại sau.", retryAfter: bf.retryAfter },
+        { status: 429 }
+      );
+    }
+
+    const user = await prisma.user.findUnique({ where: { email } });
+    if (!user || user.deletedAt) {
+      recordFailedLogin(email);
+      log.info("Login failed — user not found", { email });
+      return NextResponse.json({ error: "Sai email hoặc mật khẩu" }, { status: 401 });
+    }
+
+    const valid = await bcrypt.compare(password, user.password);
+    if (!valid) {
+      recordFailedLogin(email);
+      log.info("Login failed — wrong password", { email });
+      return NextResponse.json({ error: "Sai email hoặc mật khẩu" }, { status: 401 });
+    }
+
+    if (!user.emailVerified) {
+      return NextResponse.json({ error: "Vui lòng xác minh email trước khi đăng nhập" }, { status: 403 });
+    }
+
+    // Success — clear brute-force counter
+    clearLoginAttempts(email);
+
+    // Issue token pair
+    const accessToken = signAccessToken({
+      id: user.id,
+      email: user.email,
+      role: user.role,
+      ver: user.tokenVersion,
     });
-    return response;
-  } catch {
+
+    const refreshToken = signRefreshToken({
+      id: user.id,
+      ver: user.tokenVersion,
+    });
+
+    log.info("Login successful", { userId: user.id, role: user.role, durationMs: Date.now() - start });
+
+    const res = NextResponse.json({
+      token: accessToken,
+      user: { id: user.id, email: user.email, name: user.name, role: user.role },
+    });
+
+    return setAuthCookies(res, accessToken, refreshToken);
+  } catch (e: any) {
+    log.error("Login error", { error: e.message });
     return NextResponse.json({ error: "Lỗi server" }, { status: 500 });
   }
 }

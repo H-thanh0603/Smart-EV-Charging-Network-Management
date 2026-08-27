@@ -1,99 +1,209 @@
+/**
+ * VNPay Payment Integration
+ * Docs: https://sandbox.vnpayment.vn/apis/docs/thanh-toan-pay/pay.html
+ *
+ * Flow:
+ * 1. Create payment URL → redirect to VNPay
+ * 2. VNPay callback → verify signature → update invoice
+ * 3. Return to app
+ */
+
 import crypto from "crypto";
 
-// KHÔNG fallback hardcode secret — đọc env ngay lúc gọi. Throw nếu thiếu (tránh build/runtime fail sớm).
+const VNPAY_TMN_CODE = process.env.VNPAY_TMN_CODE || "";
+const VNPAY_HASH_SECRET = process.env.VNPAY_HASH_SECRET || "";
 const VNPAY_URL = process.env.VNPAY_URL || "https://sandbox.vnpayment.vn/paymentv2/vpcpay.html";
-const RETURN_URL = process.env.VNPAY_RETURN_URL || "http://localhost:3000/api/payments/vnpay/return";
-function reqSecret() {
-  const code = process.env.VNPAY_TMN_CODE;
-  const secret = process.env.VNPAY_HASH_SECRET;
-  if (!code || !secret) throw new Error("VNPAY_TMN_CODE / VNPAY_HASH_SECRET chưa cấu hình trong .env");
-  return { code, secret };
-}
+const VNPAY_RETURN_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000";
 
-function sortObject(obj: Record<string, any>) {
-  const sorted: Record<string, string> = {};
-  const keys = Object.keys(obj).sort();
-  for (const k of keys) sorted[k] = encodeURIComponent(String(obj[k])).replace(/%20/g, "+");
-  return sorted;
-}
-
-export function buildVNPayUrl(params: {
-  txnRef: string;
-  amount: number; // VND
+export interface VNPayConfig {
+  orderId?: string;
+  txnRef?: string;
+  amount: number; // VND (integer)
   orderInfo: string;
-  ipAddr: string;
-  bankCode?: string;
-}) {
-  const date = new Date();
-  const yy = date.getFullYear();
-  const mm = String(date.getMonth() + 1).padStart(2, "0");
-  const dd = String(date.getDate()).padStart(2, "0");
-  const HH = String(date.getHours()).padStart(2, "0");
-  const MM = String(date.getMinutes()).padStart(2, "0");
-  const SS = String(date.getSeconds()).padStart(2, "0");
-  const createDate = `${yy}${mm}${dd}${HH}${MM}${SS}`;
+  ipAddress?: string;
+  ipAddr?: string;
+  locale?: "vn" | "en";
+  bankCode?: string; // Optional: NCB, VISA, etc.
+}
 
-  const expire = new Date(date.getTime() + 15 * 60 * 1000);
-  const ey = expire.getFullYear();
-  const em = String(expire.getMonth() + 1).padStart(2, "0");
-  const ed = String(expire.getDate()).padStart(2, "0");
-  const eH = String(expire.getHours()).padStart(2, "0");
-  const eM = String(expire.getMinutes()).padStart(2, "0");
-  const eS = String(expire.getSeconds()).padStart(2, "0");
-  const expireDate = `${ey}${em}${ed}${eH}${eM}${eS}`;
+export interface VNPayCallbackParams {
+  vnp_Amount: string;
+  vnp_BankCode: string;
+  vnp_CardType?: string;
+  vnp_OrderInfo: string;
+  vnp_PayDate: string;
+  vnp_ResponseCode: string;
+  vnp_TmnCode: string;
+  vnp_TransactionNo: string;
+  vnp_TransactionStatus: string;
+  vnp_TxnRef: string;
+  vnp_SecureHash: string;
+  vnp_SecureHashType?: string;
+  [key: string]: string | undefined;
+}
 
-  const { code, secret } = reqSecret();
-  const vnpParams: Record<string, any> = {
+/**
+ * Generate VNPay payment URL
+ * Alias: buildVNPayUrl (used by wallet topup)
+ */
+export function buildVNPayUrl(config: VNPayConfig): string {
+  return createVNPayUrl(config);
+}
+
+/**
+ * Generate VNPay payment URL
+ */
+export function createVNPayUrl(config: VNPayConfig): string {
+  if (!VNPAY_TMN_CODE || !VNPAY_HASH_SECRET) {
+    throw new Error("VNPay credentials not configured");
+  }
+
+  const now = new Date();
+  const createDate =
+    now.getFullYear().toString() +
+    String(now.getMonth() + 1).padStart(2, "0") +
+    String(now.getDate()).padStart(2, "0") +
+    String(now.getHours()).padStart(2, "0") +
+    String(now.getMinutes()).padStart(2, "0") +
+    String(now.getSeconds()).padStart(2, "0");
+
+  const params: Record<string, string> = {
     vnp_Version: "2.1.0",
     vnp_Command: "pay",
-    vnp_TmnCode: code,
-    vnp_Amount: params.amount * 100,
+    vnp_TmnCode: VNPAY_TMN_CODE,
+    vnp_Locale: config.locale || "vn",
     vnp_CurrCode: "VND",
-    vnp_TxnRef: params.txnRef,
-    vnp_OrderInfo: params.orderInfo,
+    vnp_TxnRef: config.txnRef || config.orderId || "",
+    vnp_OrderInfo: config.orderInfo,
     vnp_OrderType: "other",
-    vnp_Locale: "vn",
-    vnp_ReturnUrl: RETURN_URL,
-    vnp_IpAddr: params.ipAddr,
+    vnp_Amount: String(config.amount * 100), // VNPay requires amount * 100
+    vnp_ReturnUrl: `${VNPAY_RETURN_URL}/api/payments/vnpay/callback`,
+    vnp_IpAddr: config.ipAddr || config.ipAddress || "",
     vnp_CreateDate: createDate,
-    vnp_ExpireDate: expireDate,
   };
-  if (params.bankCode) vnpParams.vnp_BankCode = params.bankCode;
 
-  const sorted = sortObject(vnpParams);
-  const signData = Object.entries(sorted).map(([k, v]) => `${k}=${v}`).join("&");
-  const signed = crypto.createHmac("sha512", secret).update(signData).digest("hex");
+  if (config.bankCode) {
+    params.vnp_BankCode = config.bankCode;
+  }
 
-  return `${VNPAY_URL}?${signData}&vnp_SecureHash=${signed}`;
+  // Sort params and build query string
+  const sortedKeys = Object.keys(params).sort();
+  const queryString = sortedKeys
+    .map((key) => `${key}=${encodeURIComponent(params[key])}`)
+    .join("&");
+
+  // Sign with HMAC-SHA512
+  const hmac = crypto.createHmac("sha512", VNPAY_HASH_SECRET);
+  const signed = hmac.update(Buffer.from(queryString, "utf-8")).digest("hex");
+
+  return `${VNPAY_URL}?${queryString}&vnp_SecureHash=${signed}`;
 }
 
-export function verifyVNPayReturn(query: Record<string, string>): {
+/**
+ * Verify VNPay callback signature
+ */
+export function verifyVNPayCallback(params: VNPayCallbackParams): boolean {
+  if (!VNPAY_HASH_SECRET) return false;
+
+  const { vnp_SecureHash, vnp_SecureHashType, ...rest } = params;
+
+  // Remove empty params
+  const verifyParams: Record<string, string> = {};
+  for (const [key, value] of Object.entries(rest)) {
+    if (value !== undefined && value !== "") {
+      verifyParams[key] = value;
+    }
+  }
+
+  // Sort and build query string
+  const sortedKeys = Object.keys(verifyParams).sort();
+  const queryString = sortedKeys
+    .map((key) => `${key}=${encodeURIComponent(verifyParams[key])}`)
+    .join("&");
+
+  // Verify signature
+  const hmac = crypto.createHmac("sha512", VNPAY_HASH_SECRET);
+  const signed = hmac.update(Buffer.from(queryString, "utf-8")).digest("hex");
+
+  return signed.toLowerCase() === vnp_SecureHash.toLowerCase();
+}
+
+/**
+ * Verify VNPay return URL callback
+ * Used by /api/payments/vnpay/return and /api/payments/vnpay/ipn
+ */
+export function verifyVNPayReturn(params: Record<string, string>): {
   valid: boolean;
-  status: "success" | "failed" | "pending";
   txnRef: string;
-  amount: number;
+  status: string;
   responseCode: string;
   bankCode?: string;
   bankTranNo?: string;
 } {
-  const { secret } = reqSecret();
-  const { vnp_SecureHash, vnp_SecureHashType, ...rest } = query;
-  const sorted = sortObject(rest);
-  const signData = Object.entries(sorted).map(([k, v]) => `${k}=${v}`).join("&");
-  const expected = crypto.createHmac("sha512", secret).update(signData).digest("hex");
+  const vnp_SecureHash = params.vnp_SecureHash;
+  if (!vnp_SecureHash) {
+    return { valid: false, txnRef: "", status: "invalid", responseCode: "97" };
+  }
 
-  // Constant-time compare chống timing attack
-  const a = Buffer.from(expected, "hex");
-  const b = Buffer.from(vnp_SecureHash || "", "hex");
-  const valid = a.length === b.length && crypto.timingSafeEqual(a, b);
+  // Remove hash params
+  const verifyParams: Record<string, string> = {};
+  for (const [key, value] of Object.entries(params)) {
+    if (key !== "vnp_SecureHash" && key !== "vnp_SecureHashType" && value) {
+      verifyParams[key] = value;
+    }
+  }
+
+  // Sort and build query string
+  const sortedKeys = Object.keys(verifyParams).sort();
+  const queryString = sortedKeys
+    .map((key) => `${key}=${encodeURIComponent(verifyParams[key])}`)
+    .join("&");
+
+  // Verify signature
+  const hmac = crypto.createHmac("sha512", VNPAY_HASH_SECRET);
+  const signed = hmac.update(Buffer.from(queryString, "utf-8")).digest("hex");
+
+  if (signed.toLowerCase() !== vnp_SecureHash.toLowerCase()) {
+    return { valid: false, txnRef: "", status: "invalid", responseCode: "97" };
+  }
+
+  const responseCode = params.vnp_ResponseCode || "";
+  const txnRef = params.vnp_TxnRef || "";
+  const bankCode = params.vnp_BankCode;
+  const bankTranNo = params.vnp_TransactionNo;
 
   return {
-    valid,
-    status: rest.vnp_ResponseCode === "00" ? "success" : "failed",
-    txnRef: rest.vnp_TxnRef,
-    amount: parseInt(rest.vnp_Amount || "0") / 100,
-    responseCode: rest.vnp_ResponseCode,
-    bankCode: rest.vnp_BankCode,
-    bankTranNo: rest.vnp_BankTranNo,
+    valid: true,
+    txnRef,
+    status: responseCode === "00" ? "success" : "failed",
+    responseCode,
+    bankCode,
+    bankTranNo,
+  };
+}
+
+/**
+ * Parse VNPay response code
+ */
+export function parseVNPayResponseCode(code: string): { success: boolean; message: string } {
+  const responses: Record<string, string> = {
+    "00": "Giao dịch thành công",
+    "07": "Trừ tiền thành công. Giao dịch bị nghi ngờ (liên quan tới lừa đảo, giao dịch bất thường).",
+    "09": "Thẻ/Tài khoản chưa đăng ký dịch vụ InternetBanking tại ngân hàng.",
+    "10": "Xác thực không đúng quá 3 lần",
+    "11": "Đã hết hạn chờ thanh toán",
+    "12": "Thẻ/Tài khoản bị khóa",
+    "13": "Sai mật khẩu xác thực giao dịch (OTP)",
+    "24": "Khách hàng hủy giao dịch",
+    "51": "Tài khoản không đủ số dư",
+    "65": "Tài khoản đã vượt quá hạn mức giao dịch trong ngày",
+    "75": "Ngân hàng thanh toán đang bảo trì",
+    "79": "Nhập sai mật khẩu quá số lần quy định",
+    "99": "Lỗi không xác định",
+  };
+
+  return {
+    success: code === "00",
+    message: responses[code] || `Mã lỗi: ${code}`,
   };
 }
