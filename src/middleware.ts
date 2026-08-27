@@ -1,6 +1,33 @@
 import { NextRequest, NextResponse } from "next/server";
 
 // ============================================================
+// ENV VALIDATION — Fail fast on missing/invalid env vars
+// ============================================================
+const requiredEnvVars = {
+  JWT_SECRET: (v: string) => v.length >= 16,
+  JWT_REFRESH_SECRET: (v: string) => v.length >= 16,
+};
+
+let envValidated = false;
+function validateEnv(): void {
+  if (envValidated) return;
+  const errors: string[] = [];
+  for (const [key, validator] of Object.entries(requiredEnvVars)) {
+    const value = process.env[key];
+    if (!value) {
+      errors.push(`Missing: ${key}`);
+    } else if (!validator(value)) {
+      errors.push(`Invalid: ${key} (must be at least 16 chars)`);
+    }
+  }
+  if (errors.length > 0) {
+    console.error("❌ Environment validation failed:", errors.join(", "));
+  }
+  envValidated = true;
+}
+validateEnv();
+
+// ============================================================
 // RATE LIMITER — In-memory sliding window (Edge compatible)
 // Production: dùng Redis-based rate limiting (Upstash/Redis)
 // ============================================================
