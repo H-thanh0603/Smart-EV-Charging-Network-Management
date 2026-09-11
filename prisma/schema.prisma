@@ -402,6 +402,8 @@ model ApiKey {
   partnerId String?
   active    Boolean  @default(true)
   lastUsed  DateTime?
+  lastUsedIp String?
+  scopes    String[] @default(["read"]) // read: GET v1; write: action nhạy cảm (sau này)
   rateLimit Int      @default(1000)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

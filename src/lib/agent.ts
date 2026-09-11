@@ -1,13 +1,18 @@
 import type { NextRequest } from "next/server";
 import { prisma } from "./prisma";
+import { getClientIp } from "./rate-limit";
 
-/** Xác thực x-api-key cho agent layer (/api/v1). Null nếu thiếu/sai/bị khóa. */
-export async function checkApiKey(req: NextRequest) {
+/** Xác thực x-api-key cho agent layer (/api/v1). Null nếu thiếu/sai/khóa/thiếu scope. */
+export async function checkApiKey(req: NextRequest, scope = "read") {
   const key = req.headers.get("x-api-key");
   if (!key) return null;
   const apiKey = await prisma.apiKey.findUnique({ where: { key } });
-  if (!apiKey || !apiKey.active) return null;
-  await prisma.apiKey.update({ where: { id: apiKey.id }, data: { lastUsed: new Date() } });
+  if (!apiKey || !apiKey.active || !apiKey.scopes.includes(scope)) return null;
+  // Log "ai gọi": lastUsed + IP trong cùng 1 update — rẻ hơn 1 row AuditLog/call
+  await prisma.apiKey.update({
+    where: { id: apiKey.id },
+    data: { lastUsed: new Date(), lastUsedIp: getClientIp(req) },
+  });
   return apiKey;
 }
 

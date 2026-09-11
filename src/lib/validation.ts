@@ -251,6 +251,7 @@ export const reviewCreateSchema = z.object({
 export const apiKeyCreateSchema = z.object({
   name: z.string().trim().min(1).max(100),
   partnerId: z.string().trim().max(100).nullable().optional(),
+  scopes: z.array(z.enum(["read", "write"])).max(10).optional(),
 });
 
 // ----- Phase F: centralized error handling + remaining route schemas -----
