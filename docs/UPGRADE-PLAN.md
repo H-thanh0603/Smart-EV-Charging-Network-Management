@@ -38,7 +38,7 @@ if (claimed.count === 0) throw new Error("ALREADY_PAID");
 ```
 Bỏ `invoice.update` cũ; catch `ALREADY_PAID` → 400 "Đã thanh toán".
 
-### 1.4 VNPay constant-time compare (A6)
+### 1.4 VNPay constant-time compare (A6) — DONE (ecc1239)
 `src/lib/vnpay.ts:86`:
 ```ts
 const a = Buffer.from(expected, "hex"), b = Buffer.from(vnp_SecureHash || "", "hex");
