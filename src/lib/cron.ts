@@ -17,6 +17,10 @@ export async function cronTick() {
     where: { status: "PENDING", expiresAt: { lt: now } },
     data: { status: "EXPIRED" },
   });
+  // ponytail: 2 query rời (update + delete), gộp 1 raw SQL khi cron chậm
+  await prisma.agentIntent.deleteMany({
+    where: { status: "EXPIRED", updatedAt: { lt: new Date(now.getTime() - 7 * 24 * 3600 * 1000) } },
+  });
 
   // 1. Huỷ reservation quá 15 phút check-in (chưa check-in) + phạt no-show
   const expired = await prisma.reservation.findMany({
