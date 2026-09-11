@@ -1,14 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-
-async function checkApiKey(req: NextRequest) {
-  const key = req.headers.get("x-api-key");
-  if (!key) return null;
-  const apiKey = await prisma.apiKey.findUnique({ where: { key } });
-  if (!apiKey || !apiKey.active) return null;
-  await prisma.apiKey.update({ where: { id: apiKey.id }, data: { lastUsed: new Date() } });
-  return apiKey;
-}
+import { checkApiKey } from "@/lib/agent";
 
 export async function GET(req: NextRequest) {
   const apiKey = await checkApiKey(req);

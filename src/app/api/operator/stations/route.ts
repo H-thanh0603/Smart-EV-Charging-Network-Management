@@ -10,6 +10,7 @@ export async function GET(req: NextRequest) {
   const user = user_g.user;
 
   const stations = await prisma.station.findMany({
+    where: user.role === "ADMIN" ? {} : { operatorId: user.id },
     include: { slots: true },
     orderBy: { createdAt: "desc" },
   });

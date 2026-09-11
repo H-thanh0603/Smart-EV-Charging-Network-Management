@@ -9,8 +9,9 @@ export async function GET(req: NextRequest) {
   if (!user_g.ok) return user_g.response;
   const user = user_g.user;
 
-  // Get stations (TODO: add operatorId to Station model for proper filtering)
+  // Get stations owned by this operator
   const stations = await prisma.station.findMany({
+    where: user.role === "ADMIN" ? {} : { operatorId: user.id },
     include: { slots: true },
   });
 

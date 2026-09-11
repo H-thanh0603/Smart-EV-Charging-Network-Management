@@ -1,0 +1,40 @@
+import type { NextRequest } from "next/server";
+import { prisma } from "./prisma";
+
+/** Xác thực x-api-key cho agent layer (/api/v1). Null nếu thiếu/sai/bị khóa. */
+export async function checkApiKey(req: NextRequest) {
+  const key = req.headers.get("x-api-key");
+  if (!key) return null;
+  const apiKey = await prisma.apiKey.findUnique({ where: { key } });
+  if (!apiKey || !apiKey.active) return null;
+  await prisma.apiKey.update({ where: { id: apiKey.id }, data: { lastUsed: new Date() } });
+  return apiKey;
+}
+
+/** Khoảng cách km giữa 2 tọa độ. */
+export function haversine(lat1: number, lon1: number, lat2: number, lon2: number) {
+  const R = 6371;
+  const dLat = ((lat2 - lat1) * Math.PI) / 180;
+  const dLon = ((lon2 - lon1) * Math.PI) / 180;
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos((lat1 * Math.PI) / 180) * Math.cos((lat2 * Math.PI) / 180) * Math.sin(dLon / 2) ** 2;
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+const num = (v: string | null, def: number) => {
+  if (v == null || v === "") return def;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : NaN;
+};
+
+/** Parse + clamp tham số nearby (?lat=&lng=[&radius=][&limit=]). */
+export function parseNearby(sp: URLSearchParams) {
+  const lat = num(sp.get("lat"), NaN);
+  const lng = num(sp.get("lng"), NaN);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180)
+    return { error: "Cần lat (-90..90) & lng (-180..180)" };
+  const radius = Math.min(Math.max(num(sp.get("radius"), 10), 0.1), 100); // 100m–100km
+  const limit = Math.min(Math.max(Math.trunc(num(sp.get("limit"), 20)), 1), 50);
+  return { lat, lng, radius, limit };
+}

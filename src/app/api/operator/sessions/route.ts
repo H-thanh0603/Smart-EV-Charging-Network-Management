@@ -12,8 +12,9 @@ export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
   const status = searchParams.get("status") || "ACTIVE";
 
-  // Get station IDs (TODO: add operatorId to Station model for proper filtering)
+  // Get operator's station IDs
   const stations = await prisma.station.findMany({
+    where: user.role === "ADMIN" ? {} : { operatorId: user.id },
     select: { id: true },
   });
   const stationIds = stations.map((s) => s.id);
