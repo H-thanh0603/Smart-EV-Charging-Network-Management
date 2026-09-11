@@ -12,6 +12,12 @@ export async function cronTick() {
   const cutoff = new Date(now.getTime() - 15 * 60 * 1000);
   const NO_SHOW_FEE = 20_000; // VND
 
+  // 0. Dọn intent agent quá hạn confirm (không phạt — intent chưa phải reservation)
+  await prisma.agentIntent.updateMany({
+    where: { status: "PENDING", expiresAt: { lt: now } },
+    data: { status: "EXPIRED" },
+  });
+
   // 1. Huỷ reservation quá 15 phút check-in (chưa check-in) + phạt no-show
   const expired = await prisma.reservation.findMany({
     where: { status: "PENDING", startTime: { lte: cutoff } },

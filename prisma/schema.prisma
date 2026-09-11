@@ -125,6 +125,27 @@ model Reservation {
   @@index([userId, startTime])
 }
 
+model AgentIntent {
+  id             String   @id @default(cuid())
+  apiKeyId       String
+  action         String   @default("reservation.create") // mở rộng sau: session.start…
+  slotId         String
+  startTime      DateTime
+  endTime        DateTime
+  energyKwh      Float?
+  pricePerKwh    Float // giá snapshot lúc propose — confirm hiển thị lại, tính tiền theo tariff lúc stop
+  status         String   @default("PENDING") // PENDING | CONFIRMED | EXPIRED
+  reservationId  String?
+  idempotencyKey String?
+  expiresAt      DateTime
+  createdAt      DateTime @default(now())
+
+  apiKey ApiKey @relation(fields: [apiKeyId], references: [id], onDelete: Cascade)
+
+  @@unique([apiKeyId, idempotencyKey])
+  @@index([status, expiresAt])
+}
+
 model RecurringReservation {
   id        String   @id @default(cuid())
   userId    String
@@ -407,6 +428,7 @@ model ApiKey {
   rateLimit Int      @default(1000)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+  intents AgentIntent[]
 }
 
 model Fleet {
