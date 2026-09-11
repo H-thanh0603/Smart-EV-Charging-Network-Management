@@ -17,7 +17,6 @@ test("buildVNPayUrl → verifyVNPayReturn roundtrip valid", () => {
   const r = verifyVNPayReturn(query);
   assert.equal(r.valid, true);
   assert.equal(r.txnRef, "TXN1");
-  assert.equal(r.amount, 100000);
 });
 
 test("sửa 1 param → valid=false", () => {

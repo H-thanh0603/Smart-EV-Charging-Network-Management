@@ -10,10 +10,15 @@
 
 import crypto from "crypto";
 
-const VNPAY_TMN_CODE = process.env.VNPAY_TMN_CODE || "";
-const VNPAY_HASH_SECRET = process.env.VNPAY_HASH_SECRET || "";
-const VNPAY_URL = process.env.VNPAY_URL || "https://sandbox.vnpayment.vn/paymentv2/vpcpay.html";
-const VNPAY_RETURN_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000";
+// Đọc env lazy (trong hàm) — test set env sau import vẫn nhận
+function vnpayCfg() {
+  return {
+    tmnCode: process.env.VNPAY_TMN_CODE || "",
+    hashSecret: process.env.VNPAY_HASH_SECRET || "",
+    url: process.env.VNPAY_URL || "https://sandbox.vnpayment.vn/paymentv2/vpcpay.html",
+    returnUrl: process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000",
+  };
+}
 
 export interface VNPayConfig {
   orderId?: string;
@@ -54,7 +59,8 @@ export function buildVNPayUrl(config: VNPayConfig): string {
  * Generate VNPay payment URL
  */
 export function createVNPayUrl(config: VNPayConfig): string {
-  if (!VNPAY_TMN_CODE || !VNPAY_HASH_SECRET) {
+  const { tmnCode, hashSecret, url, returnUrl } = vnpayCfg();
+  if (!tmnCode || !hashSecret) {
     throw new Error("VNPay credentials not configured");
   }
 
@@ -70,14 +76,14 @@ export function createVNPayUrl(config: VNPayConfig): string {
   const params: Record<string, string> = {
     vnp_Version: "2.1.0",
     vnp_Command: "pay",
-    vnp_TmnCode: VNPAY_TMN_CODE,
+    vnp_TmnCode: tmnCode,
     vnp_Locale: config.locale || "vn",
     vnp_CurrCode: "VND",
     vnp_TxnRef: config.txnRef || config.orderId || "",
     vnp_OrderInfo: config.orderInfo,
     vnp_OrderType: "other",
     vnp_Amount: String(config.amount * 100), // VNPay requires amount * 100
-    vnp_ReturnUrl: `${VNPAY_RETURN_URL}/api/payments/vnpay/callback`,
+    vnp_ReturnUrl: `${returnUrl}/api/payments/vnpay/callback`,
     vnp_IpAddr: config.ipAddr || config.ipAddress || "",
     vnp_CreateDate: createDate,
   };
@@ -93,17 +99,18 @@ export function createVNPayUrl(config: VNPayConfig): string {
     .join("&");
 
   // Sign with HMAC-SHA512
-  const hmac = crypto.createHmac("sha512", VNPAY_HASH_SECRET);
+  const hmac = crypto.createHmac("sha512", hashSecret);
   const signed = hmac.update(Buffer.from(queryString, "utf-8")).digest("hex");
 
-  return `${VNPAY_URL}?${queryString}&vnp_SecureHash=${signed}`;
+  return `${url}?${queryString}&vnp_SecureHash=${signed}`;
 }
 
 /**
  * Verify VNPay callback signature
  */
 export function verifyVNPayCallback(params: VNPayCallbackParams): boolean {
-  if (!VNPAY_HASH_SECRET) return false;
+  const { hashSecret } = vnpayCfg();
+  if (!hashSecret) return false;
 
   const { vnp_SecureHash, vnp_SecureHashType, ...rest } = params;
 
@@ -121,11 +128,14 @@ export function verifyVNPayCallback(params: VNPayCallbackParams): boolean {
     .map((key) => `${key}=${encodeURIComponent(verifyParams[key])}`)
     .join("&");
 
-  // Verify signature
-  const hmac = crypto.createHmac("sha512", VNPAY_HASH_SECRET);
+  // Verify signature (constant-time compare chống timing attack)
+  const hmac = crypto.createHmac("sha512", hashSecret);
   const signed = hmac.update(Buffer.from(queryString, "utf-8")).digest("hex");
 
-  return signed.toLowerCase() === vnp_SecureHash.toLowerCase();
+  if (!vnp_SecureHash) return false;
+  const a = Buffer.from(signed, "hex");
+  const b = Buffer.from(String(vnp_SecureHash).toLowerCase(), "hex");
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
 /**
@@ -159,11 +169,17 @@ export function verifyVNPayReturn(params: Record<string, string>): {
     .map((key) => `${key}=${encodeURIComponent(verifyParams[key])}`)
     .join("&");
 
-  // Verify signature
-  const hmac = crypto.createHmac("sha512", VNPAY_HASH_SECRET);
+  // Verify signature (constant-time compare chống timing attack)
+  const { hashSecret } = vnpayCfg();
+  if (!hashSecret) {
+    return { valid: false, txnRef: "", status: "invalid", responseCode: "97" };
+  }
+  const hmac = crypto.createHmac("sha512", hashSecret);
   const signed = hmac.update(Buffer.from(queryString, "utf-8")).digest("hex");
 
-  if (signed.toLowerCase() !== vnp_SecureHash.toLowerCase()) {
+  const a = Buffer.from(signed, "hex");
+  const b = Buffer.from(String(vnp_SecureHash).toLowerCase(), "hex");
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
     return { valid: false, txnRef: "", status: "invalid", responseCode: "97" };
   }
 
