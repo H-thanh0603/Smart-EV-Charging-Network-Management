@@ -1,0 +1,20 @@
+# V-GREEN Agent API (v1)
+
+Base: https://api.vgreen.vn — Dev: http://localhost:3000
+Auth: header `x-api-key: evk_...` (admin cấp key; scope read mặc định, write cho đặt chỗ).
+
+## Tools (read)
+- GET /api/v1/stations → all active stations + slots
+- GET /api/v1/stations/nearby?lat=&lng=[&radius=km,def 10,max 100][&limit=,def 20,max 50][&connector=CCS2|CHADEMO|TYPE2|GB/T][&minPower=kW] → trạm gần nhất, chỉ slot TRỐNG, sort distanceKm
+- GET /api/v1/stations/{id} → slot + occupancy + pricing (VND/kWh, priceReason)
+
+## Tools (write, scope write) — 2 bước bắt buộc
+1. POST /api/v1/reservations/propose {slotId,startTime,endTime,energyKwh?} + header x-idempotency-key → intentId, pricePerKwh, estimateVnd, confirmBy (15p)
+2. POST /api/v1/reservations/confirm {intentId,userId} → reservation CONFIRMED
+- Retry cùng idempotency-key → trả intent cũ, không double-book
+- Hết 15p không confirm → intent EXPIRED, propose lại
+
+## Rules
+- Giá propose là snapshot; tiền cuối tính theo tariff lúc stop session
+- Start/stop sạc: human check-in tại trụ (chưa mở qua agent)
+- Rate limit default 60 req/min; lỗi chuẩn {error[, code]}

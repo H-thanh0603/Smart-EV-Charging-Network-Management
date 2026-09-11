@@ -57,6 +57,8 @@ tags:
     description: Loyalty points & rewards
   - name: Maintenance
     description: Maintenance tickets
+  - name: Agent
+    description: Agent layer (v1, x-api-key) — machine-readable tools
 
 paths:
   # ==================== AUTH ====================
@@ -596,12 +598,152 @@ paths:
       security:
         - bearerAuth: []
 
+  # ==================== AGENT (v1, x-api-key) ====================
+  /api/v1/stations:
+    get:
+      tags: [Agent]
+      summary: List active stations (agent)
+      security:
+        - apiKey: []
+      responses:
+        '200':
+          description: Stations + slots
+        '401':
+          description: Invalid API key
+
+  /api/v1/stations/nearby:
+    get:
+      tags: [Agent]
+      summary: Nearby stations with free slots
+      security:
+        - apiKey: []
+      parameters:
+        - name: lat
+          in: query
+          required: true
+          schema:
+            type: number
+        - name: lng
+          in: query
+          required: true
+          schema:
+            type: number
+        - name: radius
+          in: query
+          schema:
+            type: number
+            default: 10
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 20
+        - name: connector
+          in: query
+          schema:
+            type: string
+            enum: [CCS2, CHADEMO, TYPE2, GB/T]
+        - name: minPower
+          in: query
+          schema:
+            type: number
+      responses:
+        '200':
+          description: Nearby stations sorted by distanceKm
+        '401':
+          description: Invalid API key
+
+  /api/v1/stations/{id}:
+    get:
+      tags: [Agent]
+      summary: Station detail with pricing (agent)
+      security:
+        - apiKey: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Slots + occupancy + pricing
+        '401':
+          description: Invalid API key
+        '404':
+          description: Station not found
+
+  /api/v1/reservations/propose:
+    post:
+      tags: [Agent]
+      summary: Propose reservation — returns price, no booking yet
+      security:
+        - apiKey: []
+      parameters:
+        - name: x-idempotency-key
+          in: header
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [slotId, startTime, endTime]
+              properties:
+                slotId:
+                  type: string
+                startTime:
+                  type: string
+                  format: date-time
+                endTime:
+                  type: string
+                  format: date-time
+                energyKwh:
+                  type: number
+      responses:
+        '201':
+          description: Intent + price snapshot, confirm within 15 min
+        '401':
+          description: Invalid key or missing write scope
+        '409':
+          description: Slot conflict
+
+  /api/v1/reservations/confirm:
+    post:
+      tags: [Agent]
+      summary: Confirm intent — creates reservation
+      security:
+        - apiKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [intentId, userId]
+              properties:
+                intentId:
+                  type: string
+                userId:
+                  type: string
+      responses:
+        '201':
+          description: Reservation confirmed
+        '410':
+          description: Intent expired
+
 components:
   securitySchemes:
     bearerAuth:
       type: http
       scheme: bearer
       bearerFormat: JWT
+    apiKey:
+      type: apiKey
+      in: header
+      name: x-api-key
 
   schemas:
     User:

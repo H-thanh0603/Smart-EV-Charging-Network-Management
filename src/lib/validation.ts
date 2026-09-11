@@ -46,6 +46,8 @@ export const reservationSchema = z
     slotId: z.string().min(1, "Thiếu slotId"),
     startTime: z.coerce.date({ message: "startTime không hợp lệ" }),
     endTime: z.coerce.date({ message: "endTime không hợp lệ" }),
+    // Agent propose kèm kWh để estimate; route thường bỏ qua (strip như unknown key trước đây)
+    energyKwh: z.coerce.number().positive().max(500).optional(),
   })
   .refine((d) => d.endTime > d.startTime, {
     message: "endTime phải sau startTime",

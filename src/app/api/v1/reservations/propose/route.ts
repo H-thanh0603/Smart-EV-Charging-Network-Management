@@ -1,4 +1,3 @@
-import { z } from "zod";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { checkApiKey } from "@/lib/agent";
@@ -11,10 +10,7 @@ export const POST = safeRoute(async (req: NextRequest) => {
   const apiKey = await checkApiKey(req, "write");
   if (!apiKey) return NextResponse.json({ error: "Invalid API key or missing write scope" }, { status: 401 });
 
-  const { slotId, startTime, endTime, energyKwh } = await parseOrThrow(
-    req,
-    reservationSchema.extend({ energyKwh: z.coerce.number().positive().max(500).optional() })
-  );
+  const { slotId, startTime, endTime, energyKwh } = await parseOrThrow(req, reservationSchema);
 
   const slot = await prisma.slot.findUnique({
     where: { id: slotId },

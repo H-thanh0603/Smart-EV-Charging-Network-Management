@@ -39,7 +39,9 @@ export function parseNearby(sp: URLSearchParams) {
   const lng = num(sp.get("lng"), NaN);
   if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180)
     return { error: "Cần lat (-90..90) & lng (-180..180)" };
-  const radius = Math.min(Math.max(num(sp.get("radius"), 10), 0.1), 100); // 100m–100km
-  const limit = Math.min(Math.max(Math.trunc(num(sp.get("limit"), 20)), 1), 50);
+  const rRaw = num(sp.get("radius"), 10);
+  const lRaw = num(sp.get("limit"), 20);
+  const radius = Number.isFinite(rRaw) ? Math.min(Math.max(rRaw, 0.1), 100) : 10; // 100m–100km
+  const limit = Number.isFinite(lRaw) ? Math.min(Math.max(Math.trunc(lRaw), 1), 50) : 20;
   return { lat, lng, radius, limit };
 }
