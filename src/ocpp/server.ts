@@ -17,7 +17,7 @@ import { prisma } from "../lib/prisma";
 import { logger } from "../lib/logger";
 import { ConnectionManager } from "./connection-manager";
 import { handleOcppCall, recoverTransactions, getActiveTransactionCount } from "./handlers";
-import { flushBuffer, getBufferStats } from "./offline-buffer";
+import { flushBuffer, getBufferStats, persistBuffer } from "./offline-buffer";
 import { isChargePointStale } from "./state-machine";
 
 if (existsSync(".env")) process.loadEnvFile(".env");
@@ -213,6 +213,16 @@ async function main() {
       } catch { /* already finalized or in progress */ }
     }
   }, 300_000); // every 5 minutes
+
+  // Graceful shutdown: đóng WS + health + persist buffer (ponytail: wss trong scope main)
+  const shutdown = await import("../lib/shutdown");
+  shutdown.register("ocpp-server", async () => {
+    await new Promise<void>((resolve) => wss.close(() => resolve()));
+    healthServer.close();
+    await persistBuffer();
+    logger.info("OCPP server shut down");
+  });
+  shutdown.start();
 }
 
 main().catch((e) => {

@@ -184,6 +184,8 @@ model ChargingSession {
   invoice     Invoice?
 
   @@index([status])
+  @@index([userId, status])
+  @@index([transactionId])
 }
 
 model Invoice {

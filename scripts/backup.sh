@@ -35,7 +35,7 @@ pg_dump \
   | gzip > "${BACKUP_FILE}"
 
 # Verify backup
-FILESIZE=$(stat -f%z "${BACKUP_FILE}" 2>/dev/null || stat -c%s "${BACKUP_FILE}")
+FILESIZE=$(stat -c%s "${BACKUP_FILE}" 2>/dev/null || stat -f%z "${BACKUP_FILE}")
 if [ "${FILESIZE}" -lt 1000 ]; then
   echo "[$(date)] ERROR: Backup file too small (${FILESIZE} bytes). Possible failure."
   rm -f "${BACKUP_FILE}"
