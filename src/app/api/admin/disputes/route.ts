@@ -10,7 +10,8 @@ import {
   DisputeStatus,
   DisputeCategory,
 } from "@/lib/dispute";
-import { parseOrThrow, safeRoute } from "@/lib/validation";
+import { tierFromPoints } from "@/lib/session";
+import { parseOrThrow, safeRoute, ApiError } from "@/lib/validation";
 import { z } from "zod";
 
 export const dynamic = "force-dynamic";
@@ -134,16 +135,11 @@ export const POST = safeRoute(async (req: NextRequest) => {
 });
 
 // PUT: Update dispute status
-export async function PUT(req: NextRequest) {
+export const PUT = safeRoute(async (req: NextRequest) => {
   const user_g = await requireRole(req, ["ADMIN"]);
   if (!user_g.ok) return user_g.response;
 
-  const body = await req.json();
-  const { id, status: newStatus, resolution, refundAmount, compensationPoints } = body;
-
-  if (!id || !newStatus) {
-    return NextResponse.json({ error: "Missing id or status" }, { status: 400 });
-  }
+  const { id, status: newStatus, resolution, refundAmount, compensationPoints } = await parseOrThrow(req, disputeUpdateSchema);
 
   // Find the dispute
   const log = await prisma.auditLog.findFirst({
@@ -153,7 +149,12 @@ export async function PUT(req: NextRequest) {
     return NextResponse.json({ error: "Dispute not found" }, { status: 404 });
   }
 
-  const data = JSON.parse(log.detail || "{}");
+  let data: any;
+  try {
+    data = JSON.parse(log.detail || "{}");
+  } catch {
+    return NextResponse.json({ error: "Dữ liệu khiếu nại hỏng" }, { status: 500 });
+  }
   const currentStatus = data.status as DisputeStatus;
 
   // Check allowed transition
@@ -175,7 +176,8 @@ export async function PUT(req: NextRequest) {
     finalRefund = refund.refundAmount;
   }
 
-  // Update
+  // Update — refund tiền vào ví + cộng điểm đền bù, atomic cùng log
+  // dispute (trước đây chỉ sửa chữ trong detail, tiền/điểm không về user)
   const updatedDetail = {
     ...data,
     status: newStatus,
@@ -185,9 +187,42 @@ export async function PUT(req: NextRequest) {
     updatedAt: new Date().toISOString(),
   };
 
-  await prisma.auditLog.update({
-    where: { id: log.id },
-    data: { detail: JSON.stringify(updatedDetail) },
+  const userId = log.actorId;
+  const refundVnd = newStatus === "REFUNDED" ? finalRefund || 0 : 0;
+  const compPoints = newStatus === "COMPENSATED" ? compensationPoints || 0 : 0;
+
+  await prisma.$transaction(async (tx) => {
+    // Re-read trong tx — 2 admin duyệt song song chỉ 1 payout được (chống double refund)
+    const fresh = await tx.auditLog.findUnique({ where: { id: log.id } });
+    let freshData: any;
+    try {
+      freshData = JSON.parse(fresh?.detail || "{}");
+    } catch {
+      throw new ApiError("Dữ liệu khiếu nại hỏng", 500, "DISPUTE_CORRUPT");
+    }
+    if (freshData.status !== currentStatus) throw new ApiError(`Trạng thái đã đổi bởi người khác (hiện: ${freshData.status})`, 409, "DISPUTE_CONFLICT");
+    await tx.auditLog.update({
+      where: { id: log.id },
+      data: { detail: JSON.stringify(updatedDetail) },
+    });
+    if (userId && refundVnd > 0) {
+      const wallet = await tx.wallet.upsert({
+        where: { userId },
+        update: { balance: { increment: refundVnd } },
+        create: { userId, balance: refundVnd },
+      });
+      await tx.walletTransaction.create({
+        data: { userId, type: "REFUND", amount: refundVnd, balance: wallet.balance, note: `Hoàn tiền khiếu nại ${id}` },
+      });
+    }
+    if (userId && compPoints > 0) {
+      const u = await tx.user.findUnique({ where: { id: userId }, select: { loyaltyPoints: true } });
+      const newPoints = (u?.loyaltyPoints || 0) + compPoints;
+      await tx.user.update({ where: { id: userId }, data: { loyaltyPoints: newPoints, loyaltyTier: tierFromPoints(newPoints) } });
+      await tx.loyaltyTransaction.create({
+        data: { userId, type: "EARN", points: compPoints, balance: newPoints, reason: `Đền bù khiếu nại ${id}` },
+      });
+    }
   });
 
   return NextResponse.json({
@@ -196,4 +231,4 @@ export async function PUT(req: NextRequest) {
     refundAmount: finalRefund,
     compensationPoints,
   });
-}
+});

@@ -19,16 +19,22 @@ export async function cronTick() {
   });
   // ponytail: 2 query rời (update + delete), gộp 1 raw SQL khi cron chậm
   await prisma.agentIntent.deleteMany({
-    where: { status: "EXPIRED", updatedAt: { lt: new Date(now.getTime() - 7 * 24 * 3600 * 1000) } },
+    where: { status: "EXPIRED", expiresAt: { lt: new Date(now.getTime() - 7 * 24 * 3600 * 1000) } },
   });
 
   // 1. Huỷ reservation quá 15 phút check-in (chưa check-in) + phạt no-show
   const expired = await prisma.reservation.findMany({
     where: { status: "PENDING", startTime: { lte: cutoff } },
+    select: { id: true, userId: true, startTime: true },
   });
+  let cancelled = 0;
+  let reminded15 = 0;
+  let reminded5 = 0;
   for (const r of expired) {
-    await prisma.$transaction(async (tx) => {
-      await tx.reservation.update({ where: { id: r.id }, data: { status: "CANCELLED" } });
+    const claimed = await prisma.$transaction(async (tx) => {
+      // Claim 1 lần: 2 cron tick song song chỉ 1 huỷ + phạt được (chống double penalty)
+      const c = await tx.reservation.updateMany({ where: { id: r.id, status: "PENDING" }, data: { status: "CANCELLED" } });
+      if (c.count === 0) return 0;
       const wallet = await tx.wallet.upsert({
         where: { userId: r.userId },
         update: { balance: { decrement: NO_SHOW_FEE } },
@@ -37,7 +43,10 @@ export async function cronTick() {
       await tx.walletTransaction.create({
         data: { userId: r.userId, type: "PENALTY", amount: -NO_SHOW_FEE, balance: wallet.balance, note: `Phạt no-show lịch ${r.startTime.toLocaleString("vi-VN")}` },
       });
+      return 1;
     });
+    if (!claimed) continue;
+    cancelled++;
     await notify(r.userId, "Lịch đặt bị huỷ", `Lịch đặt lúc ${r.startTime.toLocaleString("vi-VN")} bị huỷ do quá 15 phút check-in. Bị phạt ${NO_SHOW_FEE.toLocaleString("vi-VN")}₫.`, { type: "WARNING", link: "/reservations" });
   }
 
@@ -47,8 +56,11 @@ export async function cronTick() {
     include: { slot: { include: { station: true } } },
   });
   for (const r of upcoming15) {
+    // Claim trước khi notify — 2 tick song song chỉ 1 nhắc được (chống spam push)
+    const claimed15 = await prisma.reservation.updateMany({ where: { id: r.id, reminderSentAt: null }, data: { reminderSentAt: now } });
+    if (claimed15.count === 0) continue;
+    reminded15++;
     await notify(r.userId, "⏰ Sắp đến giờ sạc", `Còn 15 phút trước giờ sạc tại ${r.slot.station.name}, trụ ${r.slot.slotNumber}`, { type: "INFO", link: "/reservations" });
-    await prisma.reservation.update({ where: { id: r.id }, data: { reminderSentAt: now } });
   }
 
   // 3. Nhắc 5 phút trước — 1 lần (reminder5SentAt)
@@ -57,24 +69,21 @@ export async function cronTick() {
     include: { slot: { include: { station: true } } },
   });
   for (const r of upcoming5) {
+    const claimed5 = await prisma.reservation.updateMany({ where: { id: r.id, reminder5SentAt: null }, data: { reminder5SentAt: now } });
+    if (claimed5.count === 0) continue;
+    reminded5++;
     await notify(r.userId, "⚡ Sạc trong 5 phút!", `Đến trạm ${r.slot.station.name} - trụ ${r.slot.slotNumber} ngay để check-in`, { type: "WARNING", link: "/reservations" });
-    await prisma.reservation.update({ where: { id: r.id }, data: { reminder5SentAt: now } });
   }
 
   // 4. Watchdog: auto-finalize session ACTIVE quá 24h (charge point mất kết nối vĩnh viễn)
+  // Lấy đủ id 1 lần — finalizeSession tự claim updateMany bên trong nên song song an toàn
   const stuck = await prisma.chargingSession.findMany({
     where: { status: "ACTIVE", startTime: { lte: new Date(now.getTime() - 24 * 3600000) } },
     select: { id: true },
+    take: 50, // ponytail: cap mỗi tick — cron 60s vẫn đuổi kịp backlog mà không kẹt tick
   });
-  let finalized = 0;
-  for (const s of stuck) {
-    try {
-      await finalizeSession(s.id);
-      finalized++;
-    } catch {
-      /* đã finalize bởi tiến trình khác */
-    }
-  }
+  const results = await Promise.allSettled(stuck.map((s) => finalizeSession(s.id)));
+  const finalized = results.filter((r) => r.status === "fulfilled").length;
 
-  return { cancelled: expired.length, reminded15: upcoming15.length, reminded5: upcoming5.length, watchdogFinalized: finalized, noShowFees: expired.length };
+  return { cancelled, reminded15, reminded5, watchdogFinalized: finalized, noShowFees: cancelled };
 }

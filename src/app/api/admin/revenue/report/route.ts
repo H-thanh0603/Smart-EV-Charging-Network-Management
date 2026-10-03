@@ -2,16 +2,24 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireRole } from "@/lib/auth";
 import { calculateRevenueSplit, calculateBatchRevenueSplit } from "@/lib/revenue-split";
+import { getOrSet, CacheTTL } from "@/lib/cache";
+import { safeRoute } from "@/lib/validation";
 
 export const dynamic = "force-dynamic";
 
-export async function GET(req: NextRequest) {
+export const GET = safeRoute(async (req: NextRequest) => {
   const user_g = await requireRole(req, ["ADMIN"]);
   if (!user_g.ok) return user_g.response;
 
-  const { searchParams } = new URL(req.url);
+  const searchParams = req.nextUrl.searchParams;
   const period = searchParams.get("period") || "month";
   const stationId = searchParams.get("stationId");
+
+  // Cache 60s theo period+station — query nặng (include session/station), response shape giữ nguyên
+  return NextResponse.json(await getOrSet(`revenue:report:${period}:${stationId || "all"}`, () => buildReport(period, stationId), CacheTTL.SHORT));
+});
+
+async function buildReport(period: string, stationId: string | null) {
 
   const now = new Date();
   const start = new Date();
@@ -70,7 +78,7 @@ export async function GET(req: NextRequest) {
     byStation[s.stationName].platformFee += s.platformFee;
   }
 
-  return NextResponse.json({
+  return {
     period,
     totalRevenue: batch.totalAmount,
     totalPlatformFee: batch.totalPlatformFee,
@@ -79,5 +87,5 @@ export async function GET(req: NextRequest) {
     totalSessions: invoices.length,
     byStation,
     splits: splits.slice(0, 100), // cap at 100 for response size
-  });
+  };
 }

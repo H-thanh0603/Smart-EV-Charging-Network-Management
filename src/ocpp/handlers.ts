@@ -14,13 +14,7 @@ import { WebSocket } from "ws";
 import { prisma } from "../lib/prisma";
 import { finalizeSession } from "../lib/session";
 import { ConnectionEntry } from "./connection-manager";
-import {
-  ConnectorState,
-  mapOcppStatus,
-  validateTransition,
-  isChargePointStale,
-} from "./state-machine";
-import { bufferMessage } from "./offline-buffer";
+import { mapOcppStatus, validateTransition } from "./state-machine";
 import { logger } from "../lib/logger";
 
 type SendFn = (ws: WebSocket, uniqueId: string, payload: any) => void;
@@ -29,18 +23,9 @@ type LogFn = (cpId: string, ...args: any[]) => void;
 
 // transactionId (int) -> info (persisted to DB in StartTransaction)
 const transactions = new Map<number, { sessionId: string; slotId: string; meterStart: number; connectorId: number }>();
+// MeterValues cuối cùng theo txn — StopTransaction thiếu meterStop dùng fallback này thay vì chốt 0 kWh
+const lastMeterWh = new Map<number, number>();
 let txCounter = Math.floor(Date.now() / 1000);
-
-async function loadConnectors(stationId: string): Promise<Map<number, string>> {
-  const slots = await prisma.slot.findMany({
-    where: { stationId },
-    orderBy: { slotNumber: "asc" },
-    select: { id: true },
-  });
-  const map = new Map<number, string>();
-  slots.forEach((s, i) => map.set(i + 1, s.id));
-  return map;
-}
 
 async function findUserByIdTag(idTag: string) {
   if (!idTag) return null;
@@ -66,9 +51,6 @@ export async function handleOcppCall(
   const cpId = entry.chargePointId;
 
   // Rate limit check
-  if (action !== "Heartbeat" && !entry.state.connectors.size) {
-    // Skip rate limit for heartbeat on first connection
-  }
 
   switch (action) {
     // ── Core ──
@@ -82,7 +64,7 @@ export async function handleOcppCall(
       await handleStatusNotification(entry, payload, uniqueId, sendResult, log);
       break;
     case "Authorize":
-      await handleAuthorize(payload, uniqueId, sendResult);
+      await handleAuthorize(ws, payload, uniqueId, sendResult);
       break;
 
     // ── Transaction ──
@@ -155,13 +137,6 @@ async function handleBootNotification(
   entry.state.vendor = payload?.chargePointVendor;
   entry.state.model = payload?.chargePointModel;
   entry.state.status = "Online";
-
-  // Update slot heartbeat
-  const slotIds = Array.from(entry.state.connectors.values()).map((c) => {
-    // Need to get slotIds from connectors — they're in the connection's connectors map
-    // But we need slotId not connectorId. Let's load from DB.
-    return c;
-  });
 
   // Load slot IDs from DB
   const slots = await prisma.slot.findMany({
@@ -268,13 +243,15 @@ async function handleStatusNotification(
 }
 
 async function handleAuthorize(
+  ws: WebSocket,
   payload: any,
   uniqueId: string,
   sendResult: SendFn
 ) {
   const idTag = String(payload?.idTag || "");
   const user = await findUserByIdTag(idTag);
-  sendResult({} as WebSocket, uniqueId, { idTagInfo: { status: user ? "Accepted" : "Invalid" } });
+  // Trả đúng socket gọi — trước đây gửi vào socket giả, trụ sạc treo chờ Authorize
+  sendResult(ws, uniqueId, { idTagInfo: { status: user ? "Accepted" : "Invalid" } });
 }
 
 // ═══════════════════════════════════════════════
@@ -307,6 +284,21 @@ async function handleStartTransaction(
   if (!slotId || !user) {
     sendResult(ws, uniqueId, { transactionId: 0, idTagInfo: { status: "Invalid" } });
     return;
+  }
+
+  // Idempotent: trụ retry cùng txn (mất mạng) trả lại transactionId cũ thay vì mở session mới
+  const inflight = await prisma.chargingSession.findFirst({
+    where: { slotId, status: "ACTIVE" },
+    select: { id: true, transactionId: true },
+  });
+  if (inflight?.transactionId) {
+    const txnId = Number(inflight.transactionId);
+    if (txnId) {
+      transactions.set(txnId, { sessionId: inflight.id, slotId, meterStart, connectorId });
+      log(cpId, `StartTransaction dedup connector=${connectorId} txn=${txnId}`);
+      sendResult(ws, uniqueId, { transactionId: txnId, idTagInfo: { status: "Accepted" } });
+      return;
+    }
   }
 
   const transactionId = ++txCounter;
@@ -351,7 +343,6 @@ async function handleStopTransaction(
 ) {
   const cpId = entry.chargePointId;
   const transactionId = Number(payload?.transactionId || 0);
-  const meterStop = Number(payload?.meterStop || 0);
   const info = transactions.get(transactionId);
 
   if (!info) {
@@ -360,7 +351,12 @@ async function handleStopTransaction(
       where: { transactionId: String(transactionId), status: "ACTIVE" },
     });
     if (session) {
-      const energyKwh = Math.max((meterStop - (session.meterStart || 0)) / 1000, 0);
+      const rawStop = Number(payload?.meterStop);
+      // meterStop Wh theo OCPP 1.6; số <1000 coi như kWh (trụ gửi sai đơn vị) để không chốt 0đ
+      const meterStopWh = Number.isFinite(rawStop) && rawStop > 0 ? rawStop : lastMeterWh.get(transactionId) ?? 0;
+      const stopKwh = meterStopWh < 1000 ? meterStopWh : meterStopWh / 1000;
+      const startKwh = (session.meterStart || 0) < 1000 && (session.meterStart || 0) > 0 ? (session.meterStart || 0) : (session.meterStart || 0) / 1000;
+      const energyKwh = Math.max(stopKwh - startKwh, 0);
       try {
         await finalizeSession(session.id, { energyKwhOverride: energyKwh });
         log(cpId, `StopTransaction (recovered) txn=${transactionId} energy=${energyKwh.toFixed(3)}kWh`);
@@ -374,7 +370,11 @@ async function handleStopTransaction(
     return;
   }
 
-  const energyKwh = Math.max((meterStop - info.meterStart) / 1000, 0);
+  const rawStop = Number(payload?.meterStop);
+  const meterStopWh = Number.isFinite(rawStop) && rawStop > 0 ? rawStop : lastMeterWh.get(transactionId) ?? info.meterStart;
+  const stopKwh = meterStopWh < 1000 && meterStopWh > 0 ? meterStopWh : meterStopWh / 1000;
+  const startKwh = info.meterStart < 1000 && info.meterStart > 0 ? info.meterStart : info.meterStart / 1000;
+  const energyKwh = Math.max(stopKwh - startKwh, 0);
 
   try {
     const result = await finalizeSession(info.sessionId, { energyKwhOverride: energyKwh });
@@ -384,6 +384,7 @@ async function handleStopTransaction(
   }
 
   // Update state machine
+  entry.state.status = "Online";
   const conn = entry.state.connectors.get(info.connectorId);
   if (conn) {
     conn.status = "Finishing";
@@ -393,7 +394,26 @@ async function handleStopTransaction(
   }
 
   transactions.delete(transactionId);
+  lastMeterWh.delete(transactionId);
   sendResult(entry.ws, uniqueId, { idTagInfo: { status: "Accepted" } });
+}
+
+/** Parse OCPP MeterValues → Wh mới nhất. Trả null nếu payload không có số đọc được. */
+function parseMeterWh(payload: any): number | null {
+  const values = payload?.meterValue;
+  if (!Array.isArray(values)) return null;
+  let latest: number | null = null;
+  for (const mv of values) {
+    const samples = mv?.sampledValue;
+    if (!Array.isArray(samples)) continue;
+    for (const s of samples) {
+      // Chỉ cộng dồn Energy.Active.Import.Register — bỏ qua Power/SoC/Voltage kẻo sai số
+      const isEnergy = !s?.measurand || s.measurand === "Energy.Active.Import.Register";
+      const v = Number(s?.value);
+      if (isEnergy && Number.isFinite(v)) latest = v; // sample cuối = chỉ số mới nhất
+    }
+  }
+  return latest;
 }
 
 async function handleMeterValues(
@@ -404,9 +424,10 @@ async function handleMeterValues(
   log: LogFn
 ) {
   const transactionId = Number(payload?.transactionId || 0);
-  const mv = payload?.meterValue?.[0]?.sampledValue?.[0]?.value;
-  if (mv != null) {
-    log(entry.chargePointId, `MeterValues txn=${transactionId} value=${mv}Wh`);
+  const wh = parseMeterWh(payload);
+  if (wh != null) {
+    if (transactionId) lastMeterWh.set(transactionId, wh);
+    log(entry.chargePointId, `MeterValues txn=${transactionId} value=${wh}Wh`);
   }
   sendResult(entry.ws, uniqueId, {});
 }
@@ -458,10 +479,15 @@ async function handleUnlockConnector(
       const info = transactions.get(conn.transactionId);
       if (info) {
         try {
-          await finalizeSession(info.sessionId, { energyKwhOverride: 0 });
+          const lastWh = lastMeterWh.get(conn.transactionId);
+          const stopKwh = lastWh != null ? lastWh / 1000 : undefined;
+          const startKwh = info.meterStart / 1000;
+          const energyKwh = stopKwh != null ? Math.max(stopKwh - startKwh, 0) : undefined;
+          await finalizeSession(info.sessionId, energyKwh != null ? { energyKwhOverride: energyKwh } : undefined);
           log(cpId, `Force finalized session ${info.sessionId}`);
         } catch { /* already finalized */ }
         transactions.delete(conn.transactionId);
+        lastMeterWh.delete(conn.transactionId);
       }
       conn.transactionId = undefined;
     }

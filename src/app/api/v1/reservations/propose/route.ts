@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { checkApiKey } from "@/lib/agent";
 import { ApiError, parseOrThrow, safeRoute, reservationSchema } from "@/lib/validation";
-import { calculateDynamicPricing } from "@/lib/pricing";
+import { calculateDynamicPricing, vnHour } from "@/lib/pricing";
 import crypto from "crypto";
 
 /** Bước 1/2 (WebMCP consequential action): propose — trả giá + estimate, CHƯA đặt. */
@@ -35,7 +35,7 @@ export const POST = safeRoute(async (req: NextRequest) => {
 
   const now = new Date();
   const tariffs = await prisma.tariff.findMany({ where: { active: true } });
-  const hour = now.getHours();
+  const hour = vnHour(now);
   const current = tariffs.find((t) => hour >= t.startHour && hour < t.endHour);
   const baseRate = current?.ratePerKwh ?? 3210;
   const activeSessions = await prisma.chargingSession.count({

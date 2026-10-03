@@ -32,6 +32,23 @@ export default function ScanPage() {
         return;
       }
       stopScan();
+      // 1 chạm: đã có lịch PENDING của chính slot này → check-in thẳng, khỏi đặt lại
+      try {
+        const mine = await fetch("/api/reservations");
+        if (mine.ok) {
+          const list = await mine.json();
+          const arr = Array.isArray(list) ? list : list.items ?? [];
+          const hit = arr.find((r: any) => r.slotId === slot.id && r.status === "PENDING");
+          if (hit) {
+            const ci = await fetch(`/api/reservations/${hit.id}/checkin`, { method: "POST" });
+            if (ci.ok) {
+              router.push("/sessions");
+              return;
+            }
+            // check-in sớm/quá hạn → rơi xuống đặt mới như thường
+          }
+        }
+      } catch { /* bỏ qua, đặt mới như thường */ }
       router.push(`/reservations/new?slotId=${slot.id}&stationName=${encodeURIComponent(slot.station?.name || "")}`);
     } catch {
       setLoading(false);
@@ -74,7 +91,7 @@ export default function ScanPage() {
     if (scannerRef.current) {
       try {
         await scannerRef.current.stop();
-      } catch {}
+      } catch { /* camera đã dừng, bỏ qua */ }
       scannerRef.current = null;
     }
     setScanning(false);

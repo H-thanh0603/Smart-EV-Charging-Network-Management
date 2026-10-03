@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { checkApiKey } from "@/lib/agent";
-import { calculateDynamicPricing, getOccupancyInfo } from "@/lib/pricing";
+import { calculateDynamicPricing, getOccupancyInfo, vnHour } from "@/lib/pricing";
 
 export const dynamic = "force-dynamic";
 
@@ -26,7 +26,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
   if (!station) return NextResponse.json({ error: "Station not found" }, { status: 404 });
 
   const now = new Date();
-  const hour = now.getHours();
+  const hour = vnHour(now);
   const tariffs = await prisma.tariff.findMany({ where: { active: true } });
   const current = tariffs.find((t) => hour >= t.startHour && hour < t.endHour);
   const baseRate = current?.ratePerKwh ?? 3210;

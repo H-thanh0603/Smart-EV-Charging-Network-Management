@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { calculateDynamicPricing, getOccupancyInfo } from "@/lib/pricing";
+import { calculateDynamicPricing, getOccupancyInfo, vnHour } from "@/lib/pricing";
 
 export const dynamic = "force-dynamic";
 
@@ -31,7 +31,7 @@ export async function GET(
 
   // Get current tariff
   const now = new Date();
-  const hour = now.getHours();
+  const hour = vnHour(now);
   const tariffs = await prisma.tariff.findMany({ where: { active: true } });
   const currentTariff = tariffs.find((t) => hour >= t.startHour && hour < t.endHour);
   const baseRate = currentTariff?.ratePerKwh || 3210;

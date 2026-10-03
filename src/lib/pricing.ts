@@ -55,6 +55,17 @@ const EVENT_PRICING: Record<string, { multiplier: number; label: string }> = {
   "12-31": { multiplier: 1.2, label: "Đêm Giao thừa" },
 };
 
+/** VN không DST (UTC+7 cố định) — giờ VN đúng cả khi server chạy UTC (Docker) hay +07 (dev). */
+export function vnHour(date: Date | number = new Date()): number {
+  const ms = typeof date === "number" ? date : date.getTime();
+  return new Date(ms + 7 * 3600 * 1000).getUTCHours();
+}
+
+/** Epoch ms của boundary giờ VN kế tiếp — chia slice cước theo giờ VN, không theo TZ server. */
+export function vnNextHourBoundary(ms: number): number {
+  return Math.floor((ms + 7 * 3600 * 1000) / 3600000) * 3600000 + 3600000 - 7 * 3600 * 1000;
+}
+
 /**
  * Tính giá động theo context.
  */
@@ -76,7 +87,6 @@ export function calculateDynamicPricing(context: PricingContext): DynamicPricing
   }
 
   // 2) Event pricing
-  const dateKey = `${String(context.dayOfWeek).padStart(2, "0")}-${String(context.hour).padStart(2, "0")}`;
   const monthDay = `${String(new Date().getMonth() + 1).padStart(2, "0")}-${String(new Date().getDate()).padStart(2, "0")}`;
   const event = EVENT_PRICING[monthDay];
   if (event) {
@@ -123,8 +133,8 @@ export function getOccupancyInfo(activeSessions: number, totalSlots: number): {
  */
 export function estimateSessionCost(
   energyKwh: number,
-  startHour: number,
-  durationHours: number,
+  _startHour: number,
+  _durationHours: number,
   baseRatePerKwh: number,
   isPeak: boolean
 ): {
@@ -138,7 +148,8 @@ export function estimateSessionCost(
 
   const minCost = Math.round(energyKwh * offPeakRate);
   const maxCost = Math.round(energyKwh * peakRate);
-  const estimatedCost = Math.round(energyKwh * baseRatePerKwh);
+  // isPeak chọn đầu nào của khoảng — _startHour/_durationHours giữ chân chữ ký cho estimate theo tariff sau này
+  const estimatedCost = Math.round(energyKwh * (isPeak ? peakRate : baseRatePerKwh));
 
   return { minCost, maxCost, estimatedCost };
 }

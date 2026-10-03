@@ -14,13 +14,14 @@ test("computeEnergyCost prorate xuyên khung giờ", () => {
     { startHour: 17, endHour: 22, ratePerKwh: 4580 },
   ];
   // 22:00 → 02:00 hôm sau, 4h, đều giá đêm 2570 → 10 kWh * 2570 = 25700
-  const start = new Date("2026-08-17T22:00:00");
-  const end = new Date("2026-08-18T02:00:00");
+  // 22:00 → 02:00 hôm sau (giờ VN, offset explicit để đúng cả khi server UTC hay +07)
+  const start = new Date("2026-08-17T22:00:00+07:00");
+  const end = new Date("2026-08-18T02:00:00+07:00");
   assert.equal(computeEnergyCost(tariffs, start, end, 10), 25700);
 
   // 21:00 → 23:00, 2h. 1h giá 4580 (21-22), 1h giá 2570 (22-23). 10 kWh → 5*4580 + 5*2570 = 35750
-  const s2 = new Date("2026-08-17T21:00:00");
-  const e2 = new Date("2026-08-17T23:00:00");
+  const s2 = new Date("2026-08-17T21:00:00+07:00");
+  const e2 = new Date("2026-08-17T23:00:00+07:00");
   assert.equal(computeEnergyCost(tariffs, s2, e2, 10), 35750);
 
   // Không tariff → fallback 3210

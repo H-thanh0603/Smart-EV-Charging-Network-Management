@@ -1,14 +1,22 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireRole } from "@/lib/auth";
+import { getOrSet, CacheTTL } from "@/lib/cache";
+import { safeRoute } from "@/lib/validation";
 
-export async function GET(req: NextRequest) {
+export const dynamic = "force-dynamic";
+
+export const GET = safeRoute(async (req: NextRequest) => {
   const user_g = await requireRole(req, ["ADMIN"]);
   if (!user_g.ok) return user_g.response;
-  const user = user_g.user;
 
-  const { searchParams } = new URL(req.url);
-  const period = searchParams.get("period") || "day"; // day, week, month
+  const period = req.nextUrl.searchParams.get("period") || "day"; // day, week, month
+
+  // Cache 60s theo period — DB lớn vẫn <500ms p95, response shape giữ nguyên
+  return NextResponse.json(await getOrSet(`revenue:${period}`, () => buildRevenue(period), CacheTTL.SHORT));
+});
+
+async function buildRevenue(period: string) {
 
   const now = new Date();
   const start = new Date();
@@ -44,5 +52,5 @@ export async function GET(req: NextRequest) {
   const totalRevenue = invoices.reduce((s, i) => s + i.amount, 0);
   const totalEnergy = invoices.reduce((s, i) => s + i.energyKwh, 0);
 
-  return NextResponse.json({ data, totalRevenue, totalEnergy, totalSessions: invoices.length });
+  return { data, totalRevenue, totalEnergy, totalSessions: invoices.length };
 }

@@ -15,6 +15,10 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     return NextResponse.json({ error: "Đặt chỗ không ở trạng thái chờ check-in" }, { status: 400 });
   }
   const now = new Date();
+  const early = new Date(reservation.startTime.getTime() - 15 * 60 * 1000);
+  if (now < early) {
+    return NextResponse.json({ error: "Chưa tới giờ check-in (mở trước 15 phút)" }, { status: 400 });
+  }
   const deadline = new Date(reservation.startTime.getTime() + 15 * 60 * 1000);
   if (now > deadline) {
     await prisma.reservation.updateMany({

@@ -208,6 +208,7 @@ model Invoice {
   user    User            @relation(fields: [userId], references: [id])
 
   @@index([userId, status])
+  @@index([status, paidAt])
 }
 
 model Wallet {

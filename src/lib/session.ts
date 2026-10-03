@@ -1,5 +1,6 @@
 import { prisma } from "./prisma";
 import { genInvoiceNo } from "./id-gen";
+import { vnHour, vnNextHourBoundary } from "./pricing";
 
 export function tierFromPoints(points: number) {
   if (points >= 5000) return "PLATINUM";
@@ -49,16 +50,13 @@ export function computeEnergyCost(
   const totalMs = endMs - cur;
   let guard = 0;
   while (cur < endMs && guard < 96) {
-    const d = new Date(cur);
-    const rate = rateAt(d.getHours()) ?? FALLBACK_RATE;
-    const next = new Date(d);
-    next.setHours(d.getHours() + 1, 0, 0, 0); // boundary đầu giờ kế tiếp (setHours tự rollover ngày)
-    const sliceEnd = Math.min(next.getTime(), endMs);
-    const sliceMs = sliceEnd - cur;
-    subtotal += totalKwh * (sliceMs / totalMs) * rate;
+    const rate = rateAt(vnHour(cur)) ?? FALLBACK_RATE;
+    const sliceEnd = Math.min(vnNextHourBoundary(cur), endMs);
+    subtotal += totalKwh * ((sliceEnd - cur) / totalMs) * rate;
     cur = sliceEnd;
     guard++;
   }
+  if (cur < endMs) subtotal += totalKwh * ((endMs - cur) / totalMs) * FALLBACK_RATE; // ponytail: session >96h — tính phần còn lại giá thường thay vì bỏ sót
   return Math.round(subtotal);
 }
 
