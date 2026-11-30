@@ -21,9 +21,11 @@ export async function POST(req: NextRequest) {
   if (!parsed.ok) return parsed.response;
   const { name, partnerId, scopes } = parsed.data;
   const key = "evk_" + crypto.randomBytes(24).toString("hex");
+  // DB chỉ lưu sha256 + prefix hiển thị — plaintext key không bao giờ nằm trong DB.
+  const keyHash = crypto.createHash("sha256").update(key).digest("hex");
   const apiKey = await prisma.apiKey.create({
-    data: { name, key, partnerId: partnerId || null, scopes: scopes ?? ["read"], active: true },
+    data: { name, key: key.slice(0, 12), keyHash, partnerId: partnerId || null, scopes: scopes ?? ["read"], active: true },
   });
-  // Key chỉ trả về đúng 1 lần lúc tạo
-  return NextResponse.json(apiKey);
+  // Key chỉ trả về đúng 1 lần lúc tạo (ghép vào response, không đọc từ DB)
+  return NextResponse.json({ ...apiKey, key });
 }

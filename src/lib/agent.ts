@@ -1,12 +1,15 @@
 import type { NextRequest } from "next/server";
 import { prisma } from "./prisma";
 import { getClientIp } from "./rate-limit";
+import { createHash } from "crypto";
 
-/** Xác thực x-api-key cho agent layer (/api/v1). Null nếu thiếu/sai/khóa/thiếu scope. */
+/** Xác thực x-api-key cho agent layer (/api/v1). Null nếu thiếu/sai/khóa/thiếu scope.
+ *  Key tra theo sha256 — DB không chứa plaintext nên leak DB không lộ key dùng được. */
 export async function checkApiKey(req: NextRequest, scope = "read") {
   const key = req.headers.get("x-api-key");
   if (!key) return null;
-  const apiKey = await prisma.apiKey.findUnique({ where: { key } });
+  const keyHash = createHash("sha256").update(key).digest("hex");
+  const apiKey = await prisma.apiKey.findUnique({ where: { keyHash } });
   if (!apiKey || !apiKey.active || !apiKey.scopes.includes(scope)) return null;
   // Log "ai gọi": lastUsed + IP trong cùng 1 update — rẻ hơn 1 row AuditLog/call
   await prisma.apiKey.update({

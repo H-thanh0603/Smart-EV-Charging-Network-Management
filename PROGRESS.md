@@ -54,10 +54,14 @@ curl http://localhost:3109/api/health/ready
 - Perf honest check: /api/stations/live đÃ có Redis cache 2s sẵn — đo miss ~21ms vs hit ~3.6ms (5.8×), không tối ưu mù thêm. SSE admin cũng hưởng cache chung này.
 - Repo hygiene: docs học thuật (4.100+ dòng) archive vào docs/thesis/.
 
+## Security hardening đợt 2 (2026-11-30)
+- API key hashing: DB chỉ lưu sha256 + prefix hiển thị evk_xxxxxxxx — leak DB không lộ key dùng được. Migration backfill key cũ bằng pgcrypto nên không key nào bị vô hiệu. checkApiKey tra theo keyHash.
+- OCPP TLS thật sự enforce: trước đây tlsOptions() đọc cert rồi BỎ KHÔNG — server luôn plaintext. Giờ có OCPP_TLS_* thì chạy WSS qua https.Server, CA thì mTLS rejectUnauthorized. Verified: ws plaintext bị REJECTED, wss connect OK, plaintext mode không env không regress.
+- .env.example đã có sẵn OCPP_TLS_* docs.
+
 ## Còn tồn (ghi nhận trung thực)
-- API key vẫn plaintext trong DB (chưa hash).
 - Giá áp voucher chỉ dùng được trên đường trả tay — auto-capture bỏ qua voucher (tradeoff có chủ đích, xem DECISIONS).
-- OCPP TLS/mTLS chưa bật (server vẫn ws plaintext nội bộ).
+- OCPP TLS đã enforce khi cấu hình — nhưng production cần cert thật + secret rotation policy (vận hành, không phải code).
 - `/admin/revenue-report` UI/API contract mismatch; SLA uptime hardcoded; operator onboarding chưa nối.
 - 361 lint warnings legacy (no-explicit-any chủ yếu ở mobile/scripts) — đường siết dần.
 - Vitest-only files (api-security/auth/security) loại khỏi default suite vì cần rewrite.

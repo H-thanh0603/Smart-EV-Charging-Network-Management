@@ -462,7 +462,10 @@ model AuditLog {
 model ApiKey {
   id        String   @id @default(cuid())
   name      String
+  // CHỈ chứa prefix hiển thị (evk_xxxxxxxx) — plaintext key không bao giờ được lưu.
+  // Lookup xác thực đi qua keyHash (sha256). DB leak không lộ key dùng được.
   key       String   @unique
+  keyHash   String?  @unique
   partnerId String?
   active    Boolean  @default(true)
   lastUsed  DateTime?

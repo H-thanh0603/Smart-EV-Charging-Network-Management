@@ -12,6 +12,7 @@
  */
 import { WebSocketServer, WebSocket } from "ws";
 import { createServer } from "http";
+import { createServer as createHttpsServer } from "https";
 import { existsSync, readFileSync } from "fs";
 import { prisma } from "../lib/prisma";
 import { logger } from "../lib/logger";
@@ -70,7 +71,25 @@ async function main() {
   await recoverTransactions();
 
   const tlsOpts = tlsOptions();
-  const wss = new WebSocketServer({ port: PORT });
+  // Trước đây tlsOpts tính xong rồi BỎ KHÔNG — WebSocketServer luôn plaintext.
+  // Giờ: có OCPP_TLS_* thì chạy WSS thật qua https.Server; nếu có CA thì
+  // enforce mTLS (rejectUnauthorized) — charge point không có client cert
+  // hợp lệ bị từ chối ngay handshake.
+  let wss: WebSocketServer;
+  let httpsServer: ReturnType<typeof createHttpsServer> | null = null;
+  if (tlsOpts) {
+    httpsServer = createHttpsServer({
+      cert: tlsOpts.cert,
+      key: tlsOpts.key,
+      ca: tlsOpts.ca,
+      requestCert: !!tlsOpts.ca,
+      rejectUnauthorized: !!tlsOpts.ca,
+    });
+    wss = new WebSocketServer({ server: httpsServer });
+    httpsServer.listen(PORT);
+  } else {
+    wss = new WebSocketServer({ port: PORT });
+  }
 
   console.log(`⚡ OCPP 1.6-J CSMS listening on ${tlsOpts ? "wss" : "ws"}://localhost:${PORT}/ocpp/{stationId}`);
   console.log(`   Health: http://localhost:${HEALTH_PORT}/health`);
