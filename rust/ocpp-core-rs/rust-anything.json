@@ -1,0 +1,163 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../..",
+  "unit": "src/ocpp/",
+  "language": "ts",
+  "kind": "napi",
+  "crate_name": "ocpp-core-rs",
+  "exports": [
+    {
+      "name": "parseTelemetry",
+      "file": "src/ocpp/handlers.ts",
+      "line": 429,
+      "params": [
+        {
+          "name": "payload",
+          "ts_type": "any",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "({\n  energyWh: number | null;\n  powerKw: number | null;\n  socPercent: number | null;\n  voltageV: number | null;\n  currentA: number | null;\n})",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "parseMeterWh",
+      "file": "src/ocpp/handlers.ts",
+      "line": 462,
+      "params": [
+        {
+          "name": "payload",
+          "ts_type": "any",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "number | null",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "mapOcppStatus",
+      "file": "src/ocpp/state-machine.ts",
+      "line": 62,
+      "params": [
+        {
+          "name": "ocppStatus",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "(| \"Available\"\n  | \"Preparing\"\n  | \"Charging\"\n  | \"SuspendedEV\"\n  | \"SuspendedEVSE\"\n  | \"Finishing\"\n  | \"Faulted\"\n  | \"Unavailable\"\n  | \"Reserved\")",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "validateTransition",
+      "file": "src/ocpp/state-machine.ts",
+      "line": 81,
+      "params": [
+        {
+          "name": "current",
+          "ts_type": "(| \"Available\"\n  | \"Preparing\"\n  | \"Charging\"\n  | \"SuspendedEV\"\n  | \"SuspendedEVSE\"\n  | \"Finishing\"\n  | \"Faulted\"\n  | \"Unavailable\"\n  | \"Reserved\")",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "next",
+          "ts_type": "(| \"Available\"\n  | \"Preparing\"\n  | \"Charging\"\n  | \"SuspendedEV\"\n  | \"SuspendedEVSE\"\n  | \"Finishing\"\n  | \"Faulted\"\n  | \"Unavailable\"\n  | \"Reserved\")",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "(| \"Available\"\n  | \"Preparing\"\n  | \"Charging\"\n  | \"SuspendedEV\"\n  | \"SuspendedEVSE\"\n  | \"Finishing\"\n  | \"Faulted\"\n  | \"Unavailable\"\n  | \"Reserved\") | null",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    }
+  ],
+  "classes": [],
+  "js_only": [
+    {
+      "name": "ConnectionManager",
+      "file": "src/ocpp/connection-manager.ts",
+      "line": 29,
+      "reason": "class: accessor `size`"
+    },
+    {
+      "name": "handleOcppCall",
+      "file": "src/ocpp/handlers.ts",
+      "line": 42,
+      "reason": "takes or returns a function"
+    },
+    {
+      "name": "recoverTransactions",
+      "file": "src/ocpp/handlers.ts",
+      "line": 685,
+      "reason": "database-backed recovery stays in TypeScript for this wave"
+    },
+    {
+      "name": "getActiveTransactionCount",
+      "file": "src/ocpp/handlers.ts",
+      "line": 712,
+      "reason": "mutable module transaction registry stays in TypeScript for this wave"
+    },
+    {
+      "name": "bufferMessage",
+      "file": "src/ocpp/offline-buffer.ts",
+      "line": 33,
+      "reason": "returns nothing: the recording only compares return values, so a port that does nothing would pass"
+    },
+    {
+      "name": "flushBuffer",
+      "file": "src/ocpp/offline-buffer.ts",
+      "line": 51,
+      "reason": "mutable offline-buffer state stays in TypeScript for this wave"
+    },
+    {
+      "name": "rebufferMessage",
+      "file": "src/ocpp/offline-buffer.ts",
+      "line": 64,
+      "reason": "mutable offline-buffer state stays in TypeScript for this wave"
+    },
+    {
+      "name": "getBufferStats",
+      "file": "src/ocpp/offline-buffer.ts",
+      "line": 77,
+      "reason": "takes nothing and reads the clock or randomness (`Date.now`): one recorded case is one moment"
+    },
+    {
+      "name": "persistBuffer",
+      "file": "src/ocpp/offline-buffer.ts",
+      "line": 94,
+      "reason": "takes nothing and reads the clock or randomness (`Date.now`): one recorded case is one moment"
+    },
+    {
+      "name": "createChargePointState",
+      "file": "src/ocpp/state-machine.ts",
+      "line": 88,
+      "reason": "clock/Date/Map object creation stays in TypeScript for this wave"
+    },
+    {
+      "name": "isChargePointStale",
+      "file": "src/ocpp/state-machine.ts",
+      "line": 114,
+      "reason": "clock-dependent state inspection stays in TypeScript for this wave"
+    },
+    {
+      "name": "getConnectorSessionDuration",
+      "file": "src/ocpp/state-machine.ts",
+      "line": 122,
+      "reason": "clock-dependent state inspection stays in TypeScript for this wave"
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+{"fn":"mapOcppStatus","args":["Available"]}
+{"fn":"mapOcppStatus","args":["Charging"]}
+{"fn":"mapOcppStatus","args":["Faulted"]}
+{"fn":"mapOcppStatus","args":["Unknown"]}
+{"fn":"validateTransition","args":["Available","Preparing"]}
+{"fn":"validateTransition","args":["Available","Charging"]}
+{"fn":"validateTransition","args":["Charging","Finishing"]}
+{"fn":"validateTransition","args":["Faulted","Available"]}
+{"fn":"createChargePointState","args":["CP-001",4]}
+{"fn":"createChargePointState","args":["CP-001",-1]}
+{"fn":"createChargePointState","args":["CP-001",1.5]}
+{"fn":"createChargePointState","args":["CP-001",{"$num":"NaN"}]}
+{"fn":"createChargePointState","args":["CP-001",{"$num":"Infinity"}]}
+{"fn":"createChargePointState","args":["CP-001",257]}
+{"fn":"createChargePointState","args":["CP-001",2]}
+{"fn":"isChargePointStale","args":[{"chargePointId":"CP-001","status":"Offline","connectors":{"$map":[[1,{"connectorId":1,"status":"Unavailable","errorCode":"NoError","lastStatusChange":{"$date":"2026-11-30T20:43:24.933Z"}}],[2,{"connectorId":2,"status":"Unavailable","errorCode":"NoError","lastStatusChange":{"$date":"2026-11-30T20:43:24.933Z"}}]]},"lastHeartbeat":{"$date":"2026-11-30T20:33:24.933Z"}}]}
+{"fn":"isChargePointStale","args":[{"chargePointId":"CP-001","status":"Offline","connectors":{"$map":[[1,{"connectorId":1,"status":"Unavailable","errorCode":"NoError","lastStatusChange":{"$date":"2026-11-30T20:43:24.933Z"}}],[2,{"connectorId":2,"status":"Unavailable","errorCode":"NoError","lastStatusChange":{"$date":"2026-11-30T20:43:24.933Z"}}]]},"lastHeartbeat":{"$date":"2026-11-30T20:43:24.934Z"}}]}

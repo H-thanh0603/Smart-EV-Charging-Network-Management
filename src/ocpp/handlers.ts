@@ -1,3 +1,8 @@
+// >>> rust-anything: ocpp-core-rs is on. `rust-anything disable ../../rust/ocpp-core-rs` removes this block.
+const __rustAnything_ocpp_core_rs = ((p) => p && p.env.RUST_ANYTHING_MODE !== 'old' && p.env.RUST_ANYTHING_UNIT_OCPP_CORE !== 'original' && (() => { try { const m = p.getBuiltinModule('node:module'); const at = p.getBuiltinModule('node:path').join(import.meta.dirname, "../../rust/ocpp-core-rs/index.cjs"); return m.createRequire(at)(at) } catch (e) { if (p.env.RUST_ANYTHING_MODE === 'new') throw e } })())(globalThis.process)
+// @ts-expect-error -- rust-anything native interop assignment
+if (__rustAnything_ocpp_core_rs) { parseTelemetry = __rustAnything_ocpp_core_rs.parseTelemetry; parseMeterWh = __rustAnything_ocpp_core_rs.parseMeterWh }
+// <<< rust-anything: ocpp-core-rs
 /**
  * OCPP 1.6 J Message Handlers — extracted + enhanced.
  *

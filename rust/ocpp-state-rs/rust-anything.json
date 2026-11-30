@@ -1,0 +1,126 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../..",
+  "unit": "src/ocpp/state-machine.ts",
+  "language": "ts",
+  "kind": "napi",
+  "crate_name": "ocpp-state-rs",
+  "exports": [
+    {
+      "name": "mapOcppStatus",
+      "file": "src/ocpp/state-machine.ts",
+      "line": 62,
+      "params": [
+        {
+          "name": "ocppStatus",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "(| \"Available\"\n  | \"Preparing\"\n  | \"Charging\"\n  | \"SuspendedEV\"\n  | \"SuspendedEVSE\"\n  | \"Finishing\"\n  | \"Faulted\"\n  | \"Unavailable\"\n  | \"Reserved\")",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "validateTransition",
+      "file": "src/ocpp/state-machine.ts",
+      "line": 81,
+      "params": [
+        {
+          "name": "current",
+          "ts_type": "(| \"Available\"\n  | \"Preparing\"\n  | \"Charging\"\n  | \"SuspendedEV\"\n  | \"SuspendedEVSE\"\n  | \"Finishing\"\n  | \"Faulted\"\n  | \"Unavailable\"\n  | \"Reserved\")",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "next",
+          "ts_type": "(| \"Available\"\n  | \"Preparing\"\n  | \"Charging\"\n  | \"SuspendedEV\"\n  | \"SuspendedEVSE\"\n  | \"Finishing\"\n  | \"Faulted\"\n  | \"Unavailable\"\n  | \"Reserved\")",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "(| \"Available\"\n  | \"Preparing\"\n  | \"Charging\"\n  | \"SuspendedEV\"\n  | \"SuspendedEVSE\"\n  | \"Finishing\"\n  | \"Faulted\"\n  | \"Unavailable\"\n  | \"Reserved\") | null",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "createChargePointState",
+      "file": "src/ocpp/state-machine.ts",
+      "line": 90,
+      "params": [
+        {
+          "name": "chargePointId",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "connectorCount",
+          "ts_type": "number",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "ChargePointState",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "isChargePointStale",
+      "file": "src/ocpp/state-machine.ts",
+      "line": 119,
+      "params": [
+        {
+          "name": "state",
+          "ts_type": "ChargePointState",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "thresholdMs",
+          "ts_type": "unknown",
+          "optional": true,
+          "rest": false
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "getConnectorSessionDuration",
+      "file": "src/ocpp/state-machine.ts",
+      "line": 127,
+      "params": [
+        {
+          "name": "state",
+          "ts_type": "ChargePointState",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "connectorId",
+          "ts_type": "number",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "number | null",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    }
+  ],
+  "classes": [],
+  "js_only": []
+}

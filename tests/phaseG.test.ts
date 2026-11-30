@@ -278,6 +278,12 @@ describe("OCPP State Machine", () => {
     assert.equal(state.status, "Offline");
   });
 
+  test("Create charge point state rejects invalid connector counts", () => {
+    for (const count of [-1, 1.5, Number.NaN, Number.POSITIVE_INFINITY, 257]) {
+      assert.throws(() => createChargePointState("CP-001", count), RangeError);
+    }
+  });
+
   test("Stale detection", () => {
     const state = createChargePointState("CP-001", 2);
     state.lastHeartbeat = new Date(Date.now() - 10 * 60 * 1000); // 10 min ago
