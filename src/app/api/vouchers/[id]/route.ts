@@ -5,7 +5,8 @@ import { parseBody, voucherUpdateSchema } from "@/lib/validation";
 import { audit } from "@/lib/audit";
 import { getClientIp } from "@/lib/rate-limit";
 
-export async function PUT(req: NextRequest, { params }: { params: { id: string } }) {
+export async function PUT(req: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   const u_g = await requireRole(req, ["ADMIN"]);
   if (!u_g.ok) return u_g.response;
   const u = u_g.user;
@@ -23,7 +24,8 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
   return NextResponse.json(v);
 }
 
-export async function DELETE(req: NextRequest, { params }: { params: { id: string } }) {
+export async function DELETE(req: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   const u_g = await requireRole(req, ["ADMIN"]);
   if (!u_g.ok) return u_g.response;
   const u = u_g.user;

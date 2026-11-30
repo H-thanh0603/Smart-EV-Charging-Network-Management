@@ -6,7 +6,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint",
+    "lint": "eslint .",
     "test": "DATABASE_URL=\"postgresql://supabase_admin:postgres@localhost:54322/ev_charging_test?schema=public\" tsx --test --test-concurrency=1 tests/*.test.ts",
     "pretest": "DATABASE_URL=\"postgresql://supabase_admin:postgres@localhost:54322/ev_charging_test?schema=public\" prisma migrate deploy",
     "cron:expire": "tsx scripts/cron-expire.ts",

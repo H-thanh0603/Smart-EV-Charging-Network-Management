@@ -5,7 +5,8 @@ import { notify } from "@/lib/notify";
 import { finalizeSession } from "@/lib/session";
 import { triggerWebhooks } from "@/lib/webhook";
 
-export async function POST(req: NextRequest, { params }: { params: { id: string } }) {
+export async function POST(req: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   const u = await getAuthUser(req);
   if (!u) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 

@@ -4,7 +4,8 @@ import { getAuthUser } from "@/lib/auth";
 
 // Hoàn tiền hóa đơn đã thanh toán về ví. Admin hoặc chủ hóa đơn.
 // Mỗi hóa đơn chỉ refund 1 lần (status PAID → REFUNDED).
-export async function POST(req: NextRequest, { params }: { params: { id: string } }) {
+export async function POST(req: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   const u = await getAuthUser(req);
   if (!u) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 

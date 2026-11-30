@@ -3,12 +3,14 @@ import { prisma } from "@/lib/prisma";
 import { requireRole } from "@/lib/auth";
 import { parseBody, stationSchema } from "@/lib/validation";
 
-export async function GET(_: NextRequest, { params }: { params: { id: string } }) {
+export async function GET(_: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   const station = await prisma.station.findUnique({ where: { id: params.id }, include: { slots: true } });
   if (!station) return NextResponse.json({ error: "Not found" }, { status: 404 });
   return NextResponse.json(station);
 }
-export async function PUT(req: NextRequest, { params }: { params: { id: string } }) {
+export async function PUT(req: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   const admin_g = await requireRole(req, ["ADMIN"]);
   if (!admin_g.ok) return admin_g.response;
   const admin = admin_g.user;

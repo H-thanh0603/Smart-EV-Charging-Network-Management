@@ -3,7 +3,8 @@ import { prisma } from "@/lib/prisma";
 import { requireRole } from "@/lib/auth";
 import { maintenanceUpdateSchema, parseBody } from "@/lib/validation";
 
-export async function PUT(req: NextRequest, { params }: { params: { id: string } }) {
+export async function PUT(req: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   // Admin + tech xử lý ticket; tech chỉ được phép sửa ticket mình được giao.
   const user_g = await requireRole(req, ["ADMIN", "TECHNICIAN"]);
   if (!user_g.ok) return user_g.response;

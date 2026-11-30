@@ -7,7 +7,8 @@ import { parseBody, invoicePaySchema } from "@/lib/validation";
 // 100 điểm = 10.000 ₫
 const POINT_VALUE = 100;
 
-export async function POST(req: NextRequest, { params }: { params: { id: string } }) {
+export async function POST(req: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   const u = await getAuthUser(req);
   if (!u) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 

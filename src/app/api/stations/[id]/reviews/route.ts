@@ -3,7 +3,8 @@ import { prisma } from "@/lib/prisma";
 import { getAuthUser } from "@/lib/auth";
 import { parseBody, reviewCreateSchema } from "@/lib/validation";
 
-export async function GET(req: NextRequest, { params }: { params: { id: string } }) {
+export async function GET(req: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   const reviews = await prisma.review.findMany({
     where: { stationId: params.id },
     include: { user: { select: { name: true, avatar: true } } },
@@ -12,7 +13,8 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
   return NextResponse.json(reviews);
 }
 
-export async function POST(req: NextRequest, { params }: { params: { id: string } }) {
+export async function POST(req: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   const user = await getAuthUser(req);
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 

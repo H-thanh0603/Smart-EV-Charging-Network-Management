@@ -6,7 +6,8 @@ import { invalidateTariffCache } from "@/lib/session";
 import { audit } from "@/lib/audit";
 import { getClientIp } from "@/lib/rate-limit";
 
-export async function PUT(req: NextRequest, { params }: { params: { id: string } }) {
+export async function PUT(req: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   const user_g = await requireRole(req, ["ADMIN"]);
   if (!user_g.ok) return user_g.response;
   const user = user_g.user;
@@ -22,7 +23,8 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
   return NextResponse.json(tariff);
 }
 
-export async function DELETE(req: NextRequest, { params }: { params: { id: string } }) {
+export async function DELETE(req: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   const user_g = await requireRole(req, ["ADMIN"]);
   if (!user_g.ok) return user_g.response;
   const user = user_g.user;
