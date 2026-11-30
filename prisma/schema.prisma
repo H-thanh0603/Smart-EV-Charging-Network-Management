@@ -175,6 +175,9 @@ model ChargingSession {
   // OCPP: id giao dịch bên charge point + chỉ số công tơ đầu — persist để sống sót sau restart
   transactionId String?
   meterStart    Float?
+  // Hệ số giá động (demand/event) snapshot lúc bắt đầu phiên — quote == bill.
+  // finalize nhân ToU subtotal với hệ số này; không bao giờ tra cứu lại lúc kết thúc.
+  pricingMultiplier Float   @default(1.0)
   // Live telemetry cache — cập nhật từ OCPP MeterValues, đọc rẻ cho UI realtime
   livePowerKw     Float?
   liveSocPercent  Float?
@@ -239,10 +242,25 @@ model Wallet {
   id        String   @id @default(cuid())
   userId    String   @unique
   balance   Int      @default(0)
+  // Tiền đang bị giữ (preauth) cho các phiên sạc ACTIVE — không thể tiêu/rút.
+  // available = balance - heldAmount. Mọi hold/capture/release đi qua lib/billing.
+  heldAmount Int     @default(0)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   user User @relation(fields: [userId], references: [id])
+}
+
+model WalletHold {
+  id        String    @id @default(cuid())
+  userId    String
+  sessionId String    @unique
+  amount    Int
+  status    String    @default("ACTIVE") // ACTIVE | CAPTURED | RELEASED
+  createdAt DateTime  @default(now())
+  resolvedAt DateTime?
+
+  @@index([userId, status])
 }
 
 model WalletTransaction {

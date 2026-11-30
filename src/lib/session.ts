@@ -1,6 +1,7 @@
 import { prisma } from "./prisma";
 import { genInvoiceNo } from "./id-gen";
 import { vnHour, vnNextHourBoundary } from "./pricing";
+import { captureHold } from "./billing";
 
 export function tierFromPoints(points: number) {
   if (points >= 5000) return "PLATINUM";
@@ -112,7 +113,9 @@ export async function finalizeSession(
 
   // Tariff chia theo khung giờ — prorate năng lượng theo thời gian mỗi đoạn
   const tariffs = await getActiveTariffs();
-  const subtotal = computeEnergyCost(tariffs, new Date(session.startTime), endTime, energyKwh);
+  // Hệ số giá động snapshot lúc start — không tra cứu lại, quote == bill.
+  const mult = session.pricingMultiplier ?? 1;
+  const subtotal = Math.round(computeEnergyCost(tariffs, new Date(session.startTime), endTime, energyKwh) * mult);
 
   // Chiết khấu fleet (vd: tài xế Xanh SM)
   const fleetDiscountRate = session.user.fleet?.discountRate || 0;
@@ -136,6 +139,17 @@ export async function finalizeSession(
         data: { status: "COMPLETED" },
       });
     }
+    // Auto-capture: giải phóng hold + trừ ví số thực tế NGAY trong transaction
+    // finalize. Đủ tiền -> invoice PAID (paymentMethod WALLET_AUTO). Thiếu ->
+    // capture phần có được, invoice UNPAID = nợ, user bị chặn phiên mới.
+    const cap = await captureHold(
+      tx,
+      session.userId,
+      session.id,
+      amount,
+      `Sạc ${energyKwh} kWh — hoá đơn ${invoiceNo}`
+    );
+    const fullyPaid = cap.debt === 0 && amount >= 0 && cap.captured >= amount;
     const inv = await tx.invoice.create({
       data: {
         sessionId: session.id,
@@ -146,6 +160,9 @@ export async function finalizeSession(
         amount,
         pointsEarned,
         invoiceNo,
+        ...(fullyPaid
+          ? { status: "PAID", paidAt: endTime, paymentMethod: "WALLET_AUTO" }
+          : {}),
       },
     });
     if (pointsEarned > 0) {

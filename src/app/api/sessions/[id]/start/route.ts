@@ -2,6 +2,17 @@ import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { getAuthUser } from '@/lib/auth'
 import { ApiError, parseOrThrow, safeRoute, sessionStartSchema } from '@/lib/validation'
+import { prepareSessionBilling, placeHold, BillingError } from '@/lib/billing'
+
+function asApiError(e: unknown): never {
+  if (e instanceof BillingError) {
+    const msg = e.message === 'OUTSTANDING_DEBT'
+      ? 'Bạn còn hoá đơn chưa thanh toán — vui lòng thanh toán trước'
+      : 'Số dư ví không đủ để bắt đầu sạc — vui lòng nạp thêm'
+    throw new ApiError(msg, 402, e.message)
+  }
+  throw e
+}
 
 export const POST = safeRoute(async (req: NextRequest, { params }: { params: Promise<{ id: string }> }) => {
   const payload = await getAuthUser(req)
@@ -21,7 +32,14 @@ export const POST = safeRoute(async (req: NextRequest, { params }: { params: Pro
       data: { status: 'CHARGING' },
     })
     if (claimed.count === 0) throw new ApiError('Slot không khả dụng', 409, 'SLOT_NOT_AVAILABLE')
-    return tx.chargingSession.create({ data: { userId: payload.id, reservationId, slotId: reservation.slotId, status: 'ACTIVE', startTime: new Date() } })
+    const slotRow = await tx.slot.findUnique({ where: { id: reservation.slotId }, select: { stationId: true } })
+    if (!slotRow) throw new ApiError('Slot không tồn tại', 404, 'SLOT_NOT_FOUND')
+    try {
+      const billing = await prepareSessionBilling(tx, payload.id, slotRow.stationId)
+      const session = await tx.chargingSession.create({ data: { userId: payload.id, reservationId, slotId: reservation.slotId, status: 'ACTIVE', startTime: new Date(), pricingMultiplier: billing.multiplier } })
+      await placeHold(tx, payload.id, session.id, billing.holdAmount)
+      return session
+    } catch (e) { asApiError(e) }
   })
   return NextResponse.json(session, { status: 201 })
 })

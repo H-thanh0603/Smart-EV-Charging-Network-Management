@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getAuthUser } from "@/lib/auth";
+import { prepareSessionBilling, placeHold, BillingError } from "@/lib/billing";
 export async function POST(req: NextRequest, props: { params: Promise<{ id: string }> }) {
   const params = await props.params;
   const user = await getAuthUser(req);
@@ -36,9 +37,15 @@ export async function POST(req: NextRequest, props: { params: Promise<{ id: stri
         data: { status: "CONFIRMED" },
       });
       if (claimed.count === 0) throw new Error("ALREADY_CHECKED_IN");
+      const slot = await tx.slot.findUnique({ where: { id: reservation.slotId }, select: { stationId: true } });
+      if (!slot) throw new Error("SLOT_NOT_FOUND");
+      // Billing: chặn nợ + snapshot giá + giữ tiền NGAY trong cùng transaction
+      // — không bao giờ có phiên ACTIVE thiếu hold.
+      const billing = await prepareSessionBilling(tx, user.id, slot.stationId);
       const session = await tx.chargingSession.create({
-        data: { userId: user.id, slotId: reservation.slotId, reservationId: reservation.id, startTime: now, status: "ACTIVE" }
+        data: { userId: user.id, slotId: reservation.slotId, reservationId: reservation.id, startTime: now, status: "ACTIVE", pricingMultiplier: billing.multiplier }
       });
+      await placeHold(tx, user.id, session.id, billing.holdAmount);
       await tx.slot.update({ where: { id: reservation.slotId }, data: { status: "OCCUPIED" } });
       return session;
     });
@@ -49,6 +56,10 @@ export async function POST(req: NextRequest, props: { params: Promise<{ id: stri
   } catch (e: any) {
     if (e?.message === "ALREADY_CHECKED_IN")
       return NextResponse.json({ error: "Đã check-in rồi" }, { status: 400 });
+    if (e instanceof BillingError && e.message === "INSUFFICIENT_BALANCE")
+      return NextResponse.json({ error: "Số dư ví không đủ để bắt đầu sạc — vui lòng nạp thêm" }, { status: 402 });
+    if (e instanceof BillingError && e.message === "OUTSTANDING_DEBT")
+      return NextResponse.json({ error: "Bạn còn hoá đơn chưa thanh toán — vui lòng thanh toán trước" }, { status: 402 });
     return NextResponse.json({ error: "Lỗi check-in" }, { status: 500 });
   }
 }

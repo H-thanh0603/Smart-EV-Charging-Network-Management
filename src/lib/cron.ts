@@ -1,6 +1,7 @@
 import { prisma } from "./prisma";
 import { notify } from "./notify";
 import { finalizeSession } from "./session";
+import { sweepOrphanHolds } from "./billing";
 
 /**
  * Một lần tick cron: huỷ reservation PENDING quá 15 phút check-in,
@@ -83,6 +84,9 @@ export async function cronTick() {
     take: 50, // ponytail: cap mỗi tick — cron 60s vẫn đuổi kịp backlog mà không kẹt tick
   });
   const results = await Promise.allSettled(stuck.map((s) => finalizeSession(s.id)));
+  // Dọn hold mồ côi (crash giữa finalize) — idempotent, chạy cùng nhịp cron.
+  const swept = await sweepOrphanHolds().catch(() => 0);
+  if (swept > 0) console.log(`[cron] released ${swept} orphan wallet holds`);
   const finalized = results.filter((r) => r.status === "fulfilled").length;
 
   return { cancelled, reminded15, reminded5, watchdogFinalized: finalized, noShowFees: cancelled };

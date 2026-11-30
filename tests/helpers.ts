@@ -11,6 +11,7 @@ export async function resetDb() {
   await prisma.voucherUsage.deleteMany();
   await prisma.loyaltyTransaction.deleteMany();
   await prisma.walletTransaction.deleteMany();
+  await prisma.walletHold.deleteMany();
   await prisma.notification.deleteMany();
   await prisma.maintenanceTicket.deleteMany();
   await prisma.review.deleteMany();

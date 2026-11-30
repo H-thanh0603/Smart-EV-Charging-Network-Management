@@ -23,3 +23,17 @@ Migration cũ tham chiếu schema legacy không tồn tại và không thể đ�
 
 ## D6. Public station discovery là core flow
 Trạm/availability cơ bản là dữ liệu public trong sản phẩm charging network thật (tương tự PlugShare/ChargePoint). Cho phép xem công khai, nhưng không lộ user/session identifiers hay thông tin nhạy cảm. Đặt chỗ/sạc/thanh toán vẫn bắt buộc auth.
+
+## 2026-11-30 — Billing: hold/preauth + auto-capture + pricing snapshot
+
+**Quyết định:** mô hình preauth giống CPMS thương mại. Hold ước tính (10kWh × rate × multiplier × 1.2)
+đặt trong cùng transaction với session create; finalize capture số thực tế nguyên tử;
+thiếu tiền → nợ + chặn phiên mới. Multiplier demand/event snapshot lúc start (quote == bill).
+
+**Tradeoff có chủ đích:** phiên auto-capture bỏ qua voucher/điểm đổi — vì voucher là lựa chọn
+của user lúc trả tay, không thể biết trước khi capture tự động. Voucher vẫn áp dụng được
+cho invoice nợ (UNPAID) trả tay qua /api/invoices/[id]/pay. Nếu muốn voucher trên auto-capture,
+cần "voucher mặc định" per-user — backlog.
+
+**Vì sao không cho ví âm:** âm ví làm phức tạp kế toán và báo cáo; chặn ở hold đơn giản hơn
+và đúng thực tế CPMS (VinFast/V-GREEN đều yêu cầu số dư trước).

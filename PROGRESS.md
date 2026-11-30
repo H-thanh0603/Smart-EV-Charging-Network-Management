@@ -9,7 +9,7 @@
 - `npx prisma db seed` PASS, tạo dataset demo đầy đủ.
 - Production server test trên port 3109: `/api/health` 200, `/api/health/ready` 200.
 
-## Trạng thái: hoàn tất phase 6a+6b lõi, bàn giao có kiểm chứng
+## Trạng thái: vòng tiền khép kín E2E — 2026-11-30 phase 6c phần chính
 
 
 ## Lệnh kiểm chứng hiện tại
@@ -44,10 +44,19 @@ curl http://localhost:3109/api/health/ready
 - OCPP E2E: tìm và sửa race condition CRITICAL trong server — listener "message" đăng ký sau 2 await DB nên frame BootNotification đầu tiên bị drop, trụ sạc thật không bao giờ boot được. Sau fix: Boot=Accepted, StartTransaction=Accepted, 4× MeterValues, StopTransaction=Accepted.
 - Telemetry pipeline E2E: MeterReading persist powerKw=52.4/socPercent=30, session live cache cập nhật, chốt phiên 14.0kWh đúng công tơ, invoice 44940đ.
 
+## Billing loop — khép kín 2026-11-30 (commit mới nhất)
+- Wallet hold/preauth: Wallet.heldAmount + WalletHold; hold = 10kWh × rate × multiplier × 1.2 buffer, đặt NGAY trong cùng transaction với session create ở cả 3 đường (checkin, sessions/start, OCPP StartTransaction).
+- Auto-capture trong finalize: giải phóng hold + trừ ví số THỰC TẾ, invoice PAID/WALLET_AUTO ngay — E2E kiểm chứng: 500k → 435.880 sau phiên 14kWh/64.120₫.
+- Debt enforcement: thiếu tiền → capture phần có, invoice UNPAID = nợ, user bị Blocked ở StartTransaction/402 ở API (đã quan sát thực tế khi chạy simulator).
+- Unified pricing: demand/event multiplier snapshot vào session.pricingMultiplier lúc start, finalize nhân ToU subtotal — quote == bill, không tra cứu lại.
+- sweepOrphanHolds trong cron dọn hold mồ côi (crash giữa finalize).
+- Tradeoff đã chốt: phiên auto-capture không áp voucher/điểm (voucher flow vẫn dùng được cho invoice nợ trả tay). Ghi trong DECISIONS.md.
+- Perf honest check: /api/stations/live đÃ có Redis cache 2s sẵn — đo miss ~21ms vs hit ~3.6ms (5.8×), không tối ưu mù thêm. SSE admin cũng hưởng cache chung này.
+- Repo hygiene: docs học thuật (4.100+ dòng) archive vào docs/thesis/.
+
 ## Còn tồn (ghi nhận trung thực)
 - API key vẫn plaintext trong DB (chưa hash).
-- Giá hiển thị (dynamic pricing) ≠ giá chốt hoá đơn (chỉ ToU) — chưa unify pricing engine.
-- Không có payment hold/preauth trước khi sạc — rủi ro business lớn nhất còn lại.
+- Giá áp voucher chỉ dùng được trên đường trả tay — auto-capture bỏ qua voucher (tradeoff có chủ đích, xem DECISIONS).
 - OCPP TLS/mTLS chưa bật (server vẫn ws plaintext nội bộ).
 - `/admin/revenue-report` UI/API contract mismatch; SLA uptime hardcoded; operator onboarding chưa nối.
 - 361 lint warnings legacy (no-explicit-any chủ yếu ở mobile/scripts) — đường siết dần.
