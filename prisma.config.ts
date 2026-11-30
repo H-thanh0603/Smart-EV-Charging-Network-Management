@@ -15,6 +15,9 @@ function shadow(url?: string) {
 }
 export default defineConfig({
   schema: "prisma/schema.prisma",
+  migrations: {
+    seed: "tsx prisma/seed.ts",
+  },
   datasource: {
     url,
     shadowDatabaseUrl: shadow(url),
