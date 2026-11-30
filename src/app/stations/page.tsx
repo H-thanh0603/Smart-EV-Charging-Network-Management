@@ -4,6 +4,7 @@ import Link from "next/link";
 import dynamic from "next/dynamic";
 import AppShell from "@/components/AppShell";
 import { Icon } from "@/components/ui/Icon";
+import SmartAdvisor from "@/components/SmartAdvisor";
 
 const StationMap = dynamic(() => import("@/components/StationMap"), { ssr: false });
 
@@ -159,6 +160,8 @@ export default function StationsPage() {
             ))}
           </div>
         </div>
+
+        <SmartAdvisor />
 
         {/* Location notifications */}
         {locError && (

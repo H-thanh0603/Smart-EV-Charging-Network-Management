@@ -5,7 +5,15 @@ import { parseBody, stationSchema } from "@/lib/validation";
 
 export async function GET(_: NextRequest, props: { params: Promise<{ id: string }> }) {
   const params = await props.params;
-  const station = await prisma.station.findUnique({ where: { id: params.id }, include: { slots: true } });
+  const station = await prisma.station.findUnique({
+    where: { id: params.id },
+    include: {
+      slots: {
+        select: { id: true, slotNumber: true, status: true, connectorType: true, powerKw: true },
+        orderBy: { slotNumber: "asc" },
+      },
+    },
+  });
   if (!station) return NextResponse.json({ error: "Not found" }, { status: 404 });
   return NextResponse.json(station);
 }

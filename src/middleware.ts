@@ -137,9 +137,9 @@ const CSP_DIRECTIVES = [
 const API_RATE_LIMITS: Record<string, { limit: number; windowMs: number }> = {
   "/api/auth/login": { limit: 5, windowMs: 60_000 },       // 5 attempts/min
   "/api/auth/register": { limit: 3, windowMs: 60_000 },    // 3 registrations/min
-  "/api/wallet/deposit": { limit: 10, windowMs: 60_000 },  // 10 deposits/min
-  "/api/sessions/start": { limit: 5, windowMs: 60_000 },   // 5 starts/min
-  "/api/vouchers/redeem": { limit: 5, windowMs: 60_000 },  // 5 redeems/min
+  "/api/wallet/topup": { limit: 10, windowMs: 60_000 },    // 10 topups/min
+  "/api/sessions": { limit: 20, windowMs: 60_000 },          // session start/stop/status burst guard
+  "/api/loyalty/redeem": { limit: 5, windowMs: 60_000 },   // 5 redeems/min
 };
 
 const DEFAULT_API_LIMIT = { limit: 60, windowMs: 60_000 }; // 60 req/min default
@@ -221,5 +221,5 @@ export async function middleware(req: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!api|_next/static|_next/image|favicon.ico).*)"],
+  matcher: ["/((?!_next/static|_next/image|favicon.ico).*)"],
 };

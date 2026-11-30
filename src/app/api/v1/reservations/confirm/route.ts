@@ -53,7 +53,7 @@ export const POST = safeRoute(async (req: NextRequest) => {
       const r = await tx.reservation.create({
         data: {
           userId, slotId: intent.slotId,
-          startTime: intent.startTime, endTime: intent.endTime, status: "CONFIRMED",
+          startTime: intent.startTime, endTime: intent.endTime, status: "PENDING",
         },
         include: { slot: { include: { station: { select: { name: true, address: true } } } } },
       });

@@ -352,10 +352,10 @@ async function handleStopTransaction(
     });
     if (session) {
       const rawStop = Number(payload?.meterStop);
-      // meterStop Wh theo OCPP 1.6; số <1000 coi như kWh (trụ gửi sai đơn vị) để không chốt 0đ
+      // OCPP 1.6 quy định meterStart/meterStop là Wh. Không được đoán đơn vị theo độ lớn.
       const meterStopWh = Number.isFinite(rawStop) && rawStop > 0 ? rawStop : lastMeterWh.get(transactionId) ?? 0;
-      const stopKwh = meterStopWh < 1000 ? meterStopWh : meterStopWh / 1000;
-      const startKwh = (session.meterStart || 0) < 1000 && (session.meterStart || 0) > 0 ? (session.meterStart || 0) : (session.meterStart || 0) / 1000;
+      const stopKwh = meterStopWh / 1000;
+      const startKwh = (session.meterStart || 0) / 1000;
       const energyKwh = Math.max(stopKwh - startKwh, 0);
       try {
         await finalizeSession(session.id, { energyKwhOverride: energyKwh });
@@ -372,8 +372,8 @@ async function handleStopTransaction(
 
   const rawStop = Number(payload?.meterStop);
   const meterStopWh = Number.isFinite(rawStop) && rawStop > 0 ? rawStop : lastMeterWh.get(transactionId) ?? info.meterStart;
-  const stopKwh = meterStopWh < 1000 && meterStopWh > 0 ? meterStopWh : meterStopWh / 1000;
-  const startKwh = info.meterStart < 1000 && info.meterStart > 0 ? info.meterStart : info.meterStart / 1000;
+  const stopKwh = meterStopWh / 1000;
+  const startKwh = info.meterStart / 1000;
   const energyKwh = Math.max(stopKwh - startKwh, 0);
 
   try {
@@ -399,7 +399,7 @@ async function handleStopTransaction(
 }
 
 /** Parse OCPP MeterValues → Wh mới nhất. Trả null nếu payload không có số đọc được. */
-function parseMeterWh(payload: any): number | null {
+export function parseMeterWh(payload: any): number | null {
   const values = payload?.meterValue;
   if (!Array.isArray(values)) return null;
   let latest: number | null = null;
@@ -410,7 +410,9 @@ function parseMeterWh(payload: any): number | null {
       // Chỉ cộng dồn Energy.Active.Import.Register — bỏ qua Power/SoC/Voltage kẻo sai số
       const isEnergy = !s?.measurand || s.measurand === "Energy.Active.Import.Register";
       const v = Number(s?.value);
-      if (isEnergy && Number.isFinite(v)) latest = v; // sample cuối = chỉ số mới nhất
+      const unit = s?.unit || "Wh";
+      const wh = unit === "kWh" ? v * 1000 : unit === "Wh" ? v : NaN;
+      if (isEnergy && Number.isFinite(wh)) latest = wh; // sample cuối = chỉ số mới nhất
     }
   }
   return latest;

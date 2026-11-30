@@ -4,6 +4,8 @@ import { requireRole } from '@/lib/auth'
 import { parseBody, slotCreateSchema } from '@/lib/validation'
 
 export async function GET(req: NextRequest) {
+  const guard = await requireRole(req, ['ADMIN', 'TECHNICIAN'])
+  if (!guard.ok) return guard.response
   const { searchParams } = new URL(req.url)
   const stationId = searchParams.get('stationId')
   const slots = await prisma.slot.findMany({

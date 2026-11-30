@@ -5,6 +5,7 @@ import {
   signAccessToken,
   signRefreshToken,
   setAuthCookies,
+  claimRefreshToken,
 } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
@@ -12,7 +13,7 @@ export const dynamic = "force-dynamic";
 /**
  * POST /api/auth/refresh
  * Exchange a valid refresh token for a new access token + refresh token pair.
- * Implements token rotation — each refresh token is single-use.
+ * Implements token rotation with server-side reuse detection.
  */
 export async function POST(req: NextRequest) {
   const refreshToken = req.cookies.get("ev_refresh")?.value;
@@ -39,6 +40,12 @@ export async function POST(req: NextRequest) {
   if (claims.ver !== dbUser.tokenVersion) {
     // Token revoked (password change / reset)
     return NextResponse.json({ error: "Token revoked" }, { status: 401 });
+  }
+
+  // Single-use rotation: token cũ bị khóa nguyên tử trước khi cấp token mới.
+  const claimed = await claimRefreshToken(refreshToken);
+  if (!claimed) {
+    return NextResponse.json({ error: "Refresh token đã được sử dụng" }, { status: 401 });
   }
 
   // Issue new token pair (rotation)

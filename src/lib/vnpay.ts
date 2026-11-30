@@ -83,7 +83,7 @@ export function createVNPayUrl(config: VNPayConfig): string {
     vnp_OrderInfo: config.orderInfo,
     vnp_OrderType: "other",
     vnp_Amount: String(config.amount * 100), // VNPay requires amount * 100
-    vnp_ReturnUrl: `${returnUrl}/api/payments/vnpay/callback`,
+    vnp_ReturnUrl: `${returnUrl}/api/payments/vnpay/return`,
     vnp_IpAddr: config.ipAddr || config.ipAddress || "",
     vnp_CreateDate: createDate,
   };

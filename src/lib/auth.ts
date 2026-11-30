@@ -1,10 +1,12 @@
 import jwt from "jsonwebtoken";
+import crypto from "crypto";
 import { NextResponse } from "next/server";
 import { prisma } from "./prisma";
 import { logger } from "./logger";
+import { redis } from "./redis";
 
 const SECRET = process.env.JWT_SECRET;
-const REFRESH_SECRET = process.env.JWT_REFRESH_SECRET || SECRET;
+const REFRESH_SECRET = process.env.JWT_REFRESH_SECRET;
 
 // Fail fast: không cho phép fallback secret cố định (dễ bị giả mạo token).
 function getSecret(): string {
@@ -36,7 +38,9 @@ export function signAccessToken(payload: { id: string; email: string; role: stri
 // REFRESH TOKEN (long-lived: 7 days)
 // ============================================================
 export function signRefreshToken(payload: { id: string; ver: number }) {
-  return jwt.sign(payload, getRefreshSecret(), { expiresIn: "7d" });
+  // jti bắt buộc để mỗi refresh token là duy nhất; nếu không hai lần rotate trong
+  // cùng một giây có thể tạo ra cùng một JWT và bị reuse-protection chặn nhầm.
+  return jwt.sign({ ...payload, jti: crypto.randomUUID() }, getRefreshSecret(), { expiresIn: "7d" });
 }
 
 export function verifyRefreshToken(token: string): { id: string; ver: number } | null {
@@ -50,6 +54,39 @@ export function verifyRefreshToken(token: string): { id: string; ver: number } |
 // Legacy: keep for backward compat
 export function signToken(payload: { id: string; email: string; role: string; ver: number }) {
   return signAccessToken(payload);
+}
+
+
+// ============================================================
+// REFRESH TOKEN REUSE PROTECTION
+// Mỗi refresh token chỉ được đổi 1 lần. Khi rotate/logout, hash token được
+// đưa vào Redis tới hết hạn; SET NX làm cho 2 request song song không cùng
+// rotate thành công. Redis lỗi thì fallback in-memory (tốt hơn trạng thái trước,
+// nhưng multi-instance vẫn phụ thuộc Redis khả dụng).
+// ============================================================
+const memoryUsedRefreshTokens = new Map<string, number>();
+
+function refreshTokenKey(token: string): string {
+  return `auth:refresh-used:${crypto.createHash("sha256").update(token).digest("hex")}`;
+}
+
+export async function claimRefreshToken(token: string): Promise<boolean> {
+  const decoded = jwt.decode(token) as { exp?: number } | null;
+  const ttlSeconds = decoded?.exp ? decoded.exp - Math.floor(Date.now() / 1000) : 0;
+  if (!decoded?.exp || ttlSeconds <= 0) return false;
+  const key = refreshTokenKey(token);
+  try {
+    const result = await redis.set(key, "1", "EX", ttlSeconds, "NX");
+    return result === "OK";
+  } catch {
+    const now = Date.now();
+    for (const [k, exp] of memoryUsedRefreshTokens) {
+      if (exp <= now) memoryUsedRefreshTokens.delete(k);
+    }
+    if (memoryUsedRefreshTokens.has(key)) return false;
+    memoryUsedRefreshTokens.set(key, now + ttlSeconds * 1000);
+    return true;
+  }
 }
 
 type TokenClaims = { id: string; email: string; role: string; ver?: number };
@@ -191,7 +228,8 @@ export function setAuthCookies(res: NextResponse, accessToken: string, refreshTo
 }
 
 export function clearAuthCookies(res: NextResponse) {
-  res.cookies.delete("ev_token");
-  res.cookies.delete("ev_refresh");
+  // Cookie path phải khớp đúng path lúc set, nếu không browser giữ refresh token lại.
+  res.cookies.set("ev_token", "", { path: "/", maxAge: 0 });
+  res.cookies.set("ev_refresh", "", { path: "/api/auth/refresh", maxAge: 0 });
   return res;
 }
