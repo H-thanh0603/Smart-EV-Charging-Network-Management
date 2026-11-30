@@ -1,14 +1,14 @@
 {
   "unit": "src/ocpp/",
-  "files": 12,
-  "fingerprint": "d2c2872dd9d57e28",
+  "files": 13,
+  "fingerprint": "8d2ecbb068faa6c8",
   "loosened": {
     "float_tolerance": null,
     "ignore_key_order": false
   },
-  "cases": 601,
-  "cases_hash": "0a51beef63e5d282",
-  "generated": 601,
+  "cases": 757,
+  "cases_hash": "78a8bbae3867da4b",
+  "generated": 757,
   "dropped": 0,
   "inapplicable": 0
 }

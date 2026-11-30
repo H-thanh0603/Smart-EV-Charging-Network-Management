@@ -7,13 +7,13 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
-    "test": "DATABASE_URL=\"${DATABASE_URL:-postgresql://supabase_admin:postgres@localhost:54322/ev_charging_test?schema=public}\" tsx --test --test-force-exit --test-concurrency=1 tests/billing.test.ts tests/agent.test.ts tests/checkin-window.test.ts tests/dispute-refund.test.ts tests/ocpp-meter.test.ts tests/phaseA.test.ts tests/phaseC.test.ts tests/phaseF.test.ts tests/phaseG.test.ts tests/session.test.ts tests/vnpay.test.ts tests/voucher.test.ts",
+    "test": "DATABASE_URL=\"${DATABASE_URL:-postgresql://supabase_admin:postgres@localhost:54322/ev_charging_test?schema=public}\" tsx --test --test-force-exit --test-concurrency=1 tests/billing.test.ts tests/agent.test.ts tests/checkin-window.test.ts tests/dispute-refund.test.ts tests/ocpp-meter.test.ts tests/ocpp-offline-buffer.test.ts tests/phaseA.test.ts tests/phaseC.test.ts tests/phaseF.test.ts tests/phaseG.test.ts tests/session.test.ts tests/vnpay.test.ts tests/voucher.test.ts",
     "pretest": "DATABASE_URL=\"${DATABASE_URL:-postgresql://supabase_admin:postgres@localhost:54322/ev_charging_test?schema=public}\" prisma migrate deploy",
     "cron:expire": "tsx scripts/cron-expire.ts",
     "ocpp:server": "tsx scripts/ocpp-server.ts",
     "ocpp:sim": "tsx scripts/ocpp-simulator.ts",
-    "ocpp:rust:build": "rust-anything build rust/ocpp-core-rs && rust-anything build rust/ocpp-state-rs",
-    "ocpp:rust:gate": "rust-anything gate rust/ocpp-core-rs && rust-anything gate rust/ocpp-state-rs",
+    "ocpp:rust:build": "rust-anything build rust/ocpp-core-rs && rust-anything build rust/ocpp-state-rs && rust-anything build rust/ocpp-buffer-rs",
+    "ocpp:rust:gate": "rust-anything gate rust/ocpp-core-rs && rust-anything gate rust/ocpp-state-rs && rust-anything gate rust/ocpp-buffer-rs",
     "ocpp:server:rust": "RUST_ANYTHING_MODE=new tsx scripts/ocpp-server.ts"
   },
   "prisma": {

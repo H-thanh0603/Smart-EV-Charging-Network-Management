@@ -282,6 +282,46 @@
 {"fn":"mapOcppStatus","args":["emoji 👍🏽 mix  padded  "],"ok":"Available","post":true}
 {"fn":"mapOcppStatus","args":["ΣΊΣΥΦΟΣa😀b😀c"],"ok":"Available","post":true}
 {"fn":"mapOcppStatus","args":["ns:key.pathtab\tseparated"],"ok":"Available","post":true}
+{"fn":"mapOcppStatus","args":[":a..b"],"ok":"Available","post":true}
+{"fn":"mapOcppStatus","args":["a.leading"],"ok":"Available","post":true}
+{"fn":"mapOcppStatus","args":["src/a/b.ts.leading"],"ok":"Available","post":true}
+{"fn":"mapOcppStatus","args":["src/a/b.tsemoji 👍🏽 mix"],"ok":"Available","post":true}
+{"fn":"mapOcppStatus","args":["HELLOab"],"ok":"Available","post":true}
+{"fn":"mapOcppStatus","args":["HELLOline1\nline2"],"ok":"Available","post":true}
+{"fn":"mapOcppStatus","args":["src/a/b.ts😀"],"ok":"Available","post":true}
+{"fn":"mapOcppStatus","args":["Hello Worlda😀b😀c"],"ok":"Available","post":true}
+{"fn":"mapOcppStatus","args":["{name} has {count} items:"],"ok":"Available","post":true}
+{"fn":"mapOcppStatus","args":["abab"],"ok":"Available","post":true}
+{"fn":"mapOcppStatus","args":["日本語のテキストab"],"ok":"Available","post":true}
+{"fn":"mapOcppStatus","args":[":abc"],"ok":"Available","post":true}
+{"fn":"mapOcppStatus","args":["a..bhello"],"ok":"Available","post":true}
+{"fn":"mapOcppStatus","args":["helloHELLO"],"ok":"Available","post":true}
+{"fn":"mapOcppStatus","args":["ns:key.patha:b:c"],"ok":"Available","post":true}
+{"fn":"mapOcppStatus","args":[":﻿bom"],"ok":"Available","post":true}
+{"fn":"mapOcppStatus","args":["a:b:c.leading"],"ok":"Available","post":true}
+{"fn":"mapOcppStatus","args":["line1\nline2a"],"ok":"Available","post":true}
+{"fn":"mapOcppStatus","args":["a:b:ca.b.c"],"ok":"Available","post":true}
+{"fn":"mapOcppStatus","args":["emoji 👍🏽 mixstraße"],"ok":"Available","post":true}
+{"fn":"mapOcppStatus","args":["ns:key.path  padded  "],"ok":"Available","post":true}
+{"fn":"mapOcppStatus","args":["é.leading"],"ok":"Available","post":true}
+{"fn":"mapOcppStatus","args":["tab\tseparated﻿bom"],"ok":"Available","post":true}
+{"fn":"mapOcppStatus","args":["hello日本語のテキスト"],"ok":"Available","post":true}
+{"fn":"mapOcppStatus","args":["straßeabc"],"ok":"Available","post":true}
+{"fn":"mapOcppStatus","args":["ab./x/**/*.json"],"ok":"Available","post":true}
+{"fn":"mapOcppStatus","args":["./x/**/*.jsona😀b😀c"],"ok":"Available","post":true}
+{"fn":"mapOcppStatus","args":["abchello"],"ok":"Available","post":true}
+{"fn":"mapOcppStatus","args":[":ünïcödé"],"ok":"Available","post":true}
+{"fn":"mapOcppStatus","args":["key_name-1﻿bom"],"ok":"Available","post":true}
+{"fn":"mapOcppStatus","args":["ns:key.path.leading"],"ok":"Available","post":true}
+{"fn":"mapOcppStatus","args":["😀日本語のテキスト"],"ok":"Available","post":true}
+{"fn":"mapOcppStatus","args":["key_name-1ab"],"ok":"Available","post":true}
+{"fn":"mapOcppStatus","args":["emoji 👍🏽 mixHELLO"],"ok":"Available","post":true}
+{"fn":"mapOcppStatus","args":["日本語のテキストtab\tseparated"],"ok":"Available","post":true}
+{"fn":"mapOcppStatus","args":["  padded  hello"],"ok":"Available","post":true}
+{"fn":"mapOcppStatus","args":["😀line1\nline2"],"ok":"Available","post":true}
+{"fn":"mapOcppStatus","args":["日本語のテキストkey_name-1"],"ok":"Available","post":true}
+{"fn":"mapOcppStatus","args":["éa😀b😀c"],"ok":"Available","post":true}
+{"fn":"mapOcppStatus","args":["trailing.src/a/b.ts"],"ok":"Available","post":true}
 {"fn":"mapOcppStatus","args":["héllo wörld"],"ok":"Available","post":true}
 {"fn":"mapOcppStatus","args":["👍🏽 thumbs"],"ok":"Available","post":true}
 {"fn":"mapOcppStatus","args":["日本語"],"ok":"Available","post":true}
@@ -553,6 +593,46 @@
 {"fn":"validateTransition","args":["line1\nline2","é"],"ok":null,"post":true}
 {"fn":"validateTransition","args":["aé","abcns:key.path"],"ok":null,"post":true}
 {"fn":"validateTransition","args":["a:b:c{name} has {count} items","./x/**/*.jsonünïcödé"],"ok":null,"post":true}
+{"fn":"validateTransition","args":["日本語のテキスト","a😀b😀c"],"ok":null,"post":true}
+{"fn":"validateTransition","args":["ünïcödé","a😀b😀c:"],"ok":null,"post":true}
+{"fn":"validateTransition","args":[":","﻿bom"],"ok":null,"post":true}
+{"fn":"validateTransition","args":[":","src/a/b.ts﻿bom"],"ok":null,"post":true}
+{"fn":"validateTransition","args":["a.b.c","key_name-1ab"],"ok":null,"post":true}
+{"fn":"validateTransition","args":["hello world","ns:key.path"],"ok":null,"post":true}
+{"fn":"validateTransition","args":["trailing.","İstanbul"],"ok":null,"post":true}
+{"fn":"validateTransition","args":["abcab","./x/**/*.json"],"ok":null,"post":true}
+{"fn":"validateTransition","args":["ΣΊΣΥΦΟΣa.b.c","tab\tseparated"],"ok":null,"post":true}
+{"fn":"validateTransition","args":["a","é"],"ok":null,"post":true}
+{"fn":"validateTransition","args":["src/a/b.ts","a.b.c😀"],"ok":null,"post":true}
+{"fn":"validateTransition","args":["trailing.key_name-1","emoji 👍🏽 mix"],"ok":null,"post":true}
+{"fn":"validateTransition","args":["straßeline1\nline2","key_name-1"],"ok":null,"post":true}
+{"fn":"validateTransition","args":["a..b","{name} has {count} itemsstraße"],"ok":null,"post":true}
+{"fn":"validateTransition","args":["hello world","a.b.c"],"ok":null,"post":true}
+{"fn":"validateTransition","args":["İstanb","İstanbul"],"ok":null,"post":true}
+{"fn":"validateTransition","args":["hello world","src/a/b.ts"],"ok":null,"post":true}
+{"fn":"validateTransition","args":["","hello world"],"ok":null,"post":true}
+{"fn":"validateTransition","args":["HELLO","é"],"ok":null,"post":true}
+{"fn":"validateTransition","args":["  padded  ","ünïcödésrc/a/b.ts"],"ok":null,"post":true}
+{"fn":"validateTransition","args":["trailing.","a:b:c"],"ok":null,"post":true}
+{"fn":"validateTransition","args":["a","trailing.ΣΊΣΥΦΟΣ"],"ok":null,"post":true}
+{"fn":"validateTransition","args":["tab\tseparated","straße"],"ok":null,"post":true}
+{"fn":"validateTransition","args":["hello","  padded  "],"ok":null,"post":true}
+{"fn":"validateTransition","args":["😀",""],"ok":null,"post":true}
+{"fn":"validateTransition","args":["abc","HELLO"],"ok":null,"post":true}
+{"fn":"validateTransition","args":["a:b:c","c"],"ok":null,"post":true}
+{"fn":"validateTransition","args":["key_name-1","e"],"ok":null,"post":true}
+{"fn":"validateTransition","args":["İstanbul","L"],"ok":null,"post":true}
+{"fn":"validateTransition","args":["straße","abc"],"ok":null,"post":true}
+{"fn":"validateTransition","args":["a:b:cΣΊΣΥΦΟΣ","ΣΊΣΥ"],"ok":null,"post":true}
+{"fn":"validateTransition","args":["{name} has {count} items","emoji 👍🏽 mixsrc/a/b.ts"],"ok":null,"post":true}
+{"fn":"validateTransition","args":["hello world","ΣΊΣΥΦΟΣ"],"ok":null,"post":true}
+{"fn":"validateTransition","args":["tab\tseparated","{name} has {count} itemsemoji 👍🏽 mix"],"ok":null,"post":true}
+{"fn":"validateTransition","args":["HELLO","hello"],"ok":null,"post":true}
+{"fn":"validateTransition","args":["tab\tseparatedns:key.path","hellokey_name-1"],"ok":null,"post":true}
+{"fn":"validateTransition","args":["  padded  ",".leadingstraße"],"ok":null,"post":true}
+{"fn":"validateTransition","args":["ab","tab\tseparatedkey_name-1"],"ok":null,"post":true}
+{"fn":"validateTransition","args":["a","emoji 👍🏽 mix"],"ok":null,"post":true}
+{"fn":"validateTransition","args":["e","{name} has {count} items"],"ok":null,"post":true}
 {"fn":"validateTransition","args":["héllo wörld",":"],"ok":null,"post":true}
 {"fn":"validateTransition","args":["👍🏽 thumbs",":"],"ok":null,"post":true}
 {"fn":"validateTransition","args":["日本語",":"],"ok":null,"post":true}
@@ -587,12 +667,88 @@
 {"fn":"validateTransition","args":["日本語のテキストé","aⅠb Ⅻ"],"ok":null,"post":true}
 {"fn":"validateTransition","args":["日本語のテキストé","a𐐀b 𝐀bc"],"ok":null,"post":true}
 {"fn":"validateTransition","args":["日本語のテキストé","कि ٣٤"],"ok":null,"post":true}
-{"fn":"parseMeterWh","args":[{"meterValue":[{"sampledValue":[{"value":"500","measurand":"Energy.Active.Import.Register"}]}]}],"ok":500,"post":true}
+{"fn":"parseTelemetry","args":[{}],"ok":{"energyWh":null,"powerKw":null,"socPercent":null,"voltageV":null,"currentA":null},"post":true}
+{"fn":"parseTelemetry","args":[null],"ok":{"energyWh":null,"powerKw":null,"socPercent":null,"voltageV":null,"currentA":null},"post":true}
+{"fn":"parseTelemetry","args":[{"meterValue":null}],"ok":{"energyWh":null,"powerKw":null,"socPercent":null,"voltageV":null,"currentA":null},"post":true}
+{"fn":"parseTelemetry","args":[{"meterValue":"not-array"}],"ok":{"energyWh":null,"powerKw":null,"socPercent":null,"voltageV":null,"currentA":null},"post":true}
+{"fn":"parseTelemetry","args":[{"meterValue":[]}],"ok":{"energyWh":null,"powerKw":null,"socPercent":null,"voltageV":null,"currentA":null},"post":true}
 {"fn":"parseTelemetry","args":[{"meterValue":[{"sampledValue":[{"value":"500","measurand":"Energy.Active.Import.Register"}]}]}],"ok":{"energyWh":500,"powerKw":null,"socPercent":null,"voltageV":null,"currentA":null},"post":true}
-{"fn":"parseMeterWh","args":[{"meterValue":[{"sampledValue":[{"value":"1.5","unit":"kWh","measurand":"Energy.Active.Import.Register"}]}]}],"ok":1500,"post":true}
 {"fn":"parseTelemetry","args":[{"meterValue":[{"sampledValue":[{"value":"1.5","unit":"kWh","measurand":"Energy.Active.Import.Register"}]}]}],"ok":{"energyWh":1500,"powerKw":null,"socPercent":null,"voltageV":null,"currentA":null},"post":true}
-{"fn":"parseMeterWh","args":[{"meterValue":[{"sampledValue":[{"value":"900","unit":"Wh","measurand":"Energy.Active.Import.Register"},{"value":"52","unit":"kW","measurand":"Power.Active.Import"},{"value":"80","unit":"Percent","measurand":"SoC"}]}]}],"ok":900,"post":true}
-{"fn":"parseTelemetry","args":[{"meterValue":[{"sampledValue":[{"value":"900","unit":"Wh","measurand":"Energy.Active.Import.Register"},{"value":"52","unit":"kW","measurand":"Power.Active.Import"},{"value":"80","unit":"Percent","measurand":"SoC"}]}]}],"ok":{"energyWh":900,"powerKw":52,"socPercent":80,"voltageV":null,"currentA":null},"post":true}
+{"fn":"parseTelemetry","args":[{"meterValue":[{"sampledValue":[{"value":"900","unit":"Wh","measurand":"Energy.Active.Import.Register"},{"value":"52","unit":"kW","measurand":"Power.Active.Import"},{"value":"80","unit":"Percent","measurand":"SoC"},{"value":"230","measurand":"Voltage"},{"value":"16","measurand":"Current.Import"}]}]}],"ok":{"energyWh":900,"powerKw":52,"socPercent":80,"voltageV":230,"currentA":16},"post":true}
+{"fn":"parseTelemetry","args":[{"meterValue":[{"sampledValue":[{"value":"2500","unit":"W","measurand":"Power.Active.Import"}]}]}],"ok":{"energyWh":null,"powerKw":2.5,"socPercent":null,"voltageV":null,"currentA":null},"post":true}
+{"fn":"parseTelemetry","args":[{"meterValue":[{"sampledValue":[{"value":"2.5","measurand":"Power.Active.Import"}]}]}],"ok":{"energyWh":null,"powerKw":0.0025,"socPercent":null,"voltageV":null,"currentA":null},"post":true}
+{"fn":"parseTelemetry","args":[{"meterValue":[{"sampledValue":[{"value":"10","unit":"bad","measurand":"Energy.Active.Import.Register"},{"value":"20","unit":"bad","measurand":"Power.Active.Import"}]}]}],"ok":{"energyWh":null,"powerKw":null,"socPercent":null,"voltageV":null,"currentA":null},"post":true}
+{"fn":"parseTelemetry","args":[{"meterValue":[{"sampledValue":[{"value":"1","unit":"kWh"},{"value":"2","unit":"kWh","measurand":"Energy.Active.Import.Register"}]}]}],"ok":{"energyWh":2000,"powerKw":null,"socPercent":null,"voltageV":null,"currentA":null},"post":true}
+{"fn":"parseTelemetry","args":[{"meterValue":[null,{"sampledValue":null},{"sampledValue":"x"},{"sampledValue":[null,{},{"value":null,"measurand":"SoC"},{"value":true,"measurand":"Voltage"},{"value":"","measurand":"Current.Import"}]}]}],"ok":{"energyWh":null,"powerKw":null,"socPercent":0,"voltageV":1,"currentA":0},"post":true}
+{"fn":"parseTelemetry","args":[{"meterValue":[{"sampledValue":[{"value":"abc","measurand":"Energy.Active.Import.Register"},{"value":"abc","measurand":"Power.Active.Import"},{"value":"abc","measurand":"SoC"}]}]}],"ok":{"energyWh":null,"powerKw":null,"socPercent":null,"voltageV":null,"currentA":null},"post":true}
+{"fn":"parseTelemetry","args":[{"meterValue":[{"sampledValue":[{"value":{"$num":"NaN"},"measurand":"Energy.Active.Import.Register"},{"value":{"$num":"Infinity"},"measurand":"Energy.Active.Import.Register"},{"value":{"$num":"-0"},"measurand":"Energy.Active.Import.Register"}]}]}],"ok":{"energyWh":{"$num":"-0"},"powerKw":null,"socPercent":null,"voltageV":null,"currentA":null},"post":true}
+{"fn":"parseTelemetry","args":[{"meterValue":[{"sampledValue":[{"value":"100","unit":"Wh","measurand":"Energy.Active.Import.Register"}]},{"sampledValue":[{"value":"200","unit":"Wh","measurand":"Energy.Active.Import.Register"}]}]}],"ok":{"energyWh":200,"powerKw":null,"socPercent":null,"voltageV":null,"currentA":null},"post":true}
+{"fn":"parseMeterWh","args":[{"meterValue":[{"sampledValue":[{"value":"1.5","unit":"kWh","measurand":"Energy.Active.Import.Register"}]}]}],"ok":1500,"post":true}
+{"fn":"parseMeterWh","args":[{"meterValue":[{"sampledValue":[{"value":"52","unit":"kW","measurand":"Power.Active.Import"}]}]}],"ok":null,"post":true}
+{"fn":"mapOcppStatus","args":["Available"],"ok":"Available","post":true}
+{"fn":"mapOcppStatus","args":["Preparing"],"ok":"Preparing","post":true}
+{"fn":"mapOcppStatus","args":["Charging"],"ok":"Charging","post":true}
+{"fn":"mapOcppStatus","args":["SuspendedEV"],"ok":"SuspendedEV","post":true}
+{"fn":"mapOcppStatus","args":["SuspendedEVSE"],"ok":"SuspendedEVSE","post":true}
+{"fn":"mapOcppStatus","args":["Finishing"],"ok":"Finishing","post":true}
+{"fn":"mapOcppStatus","args":["Faulted"],"ok":"Faulted","post":true}
+{"fn":"mapOcppStatus","args":["Unavailable"],"ok":"Unavailable","post":true}
+{"fn":"mapOcppStatus","args":["Reserved"],"ok":"Reserved","post":true}
+{"fn":"mapOcppStatus","args":["Unknown"],"ok":"Available","post":true}
+{"fn":"mapOcppStatus","args":["available"],"ok":"Available","post":true}
+{"fn":"mapOcppStatus","args":[""],"ok":"Available","post":true}
+{"fn":"validateTransition","args":["Available","Preparing"],"ok":"Preparing","post":true}
+{"fn":"validateTransition","args":["Available","Charging"],"ok":null,"post":true}
+{"fn":"validateTransition","args":["Preparing","Charging"],"ok":"Charging","post":true}
+{"fn":"validateTransition","args":["Charging","SuspendedEV"],"ok":"SuspendedEV","post":true}
+{"fn":"validateTransition","args":["Charging","Finishing"],"ok":"Finishing","post":true}
+{"fn":"validateTransition","args":["SuspendedEV","Charging"],"ok":"Charging","post":true}
+{"fn":"validateTransition","args":["SuspendedEVSE","Charging"],"ok":"Charging","post":true}
+{"fn":"validateTransition","args":["Finishing","Available"],"ok":"Available","post":true}
+{"fn":"validateTransition","args":["Faulted","Available"],"ok":"Available","post":true}
+{"fn":"validateTransition","args":["Unavailable","Available"],"ok":"Available","post":true}
+{"fn":"validateTransition","args":["Reserved","Available"],"ok":"Available","post":true}
+{"fn":"validateTransition","args":["Available","Available"],"ok":null,"post":true}
+{"fn":"validateTransition","args":["Faulted","Charging"],"ok":null,"post":true}
+{"fn":"validateTransition","args":["Unknown","Available"],"ok":null,"post":true}
+{"fn":"parseTelemetry","args":[{"meterValue":[{"sampledValue":[{"value":"10","unit":"","measurand":"Energy.Active.Import.Register"}]}]}],"ok":{"energyWh":10,"powerKw":null,"socPercent":null,"voltageV":null,"currentA":null},"post":true}
+{"fn":"parseTelemetry","args":[{"meterValue":[{"sampledValue":[{"value":"10","unit":false,"measurand":"Energy.Active.Import.Register"}]}]}],"ok":{"energyWh":10,"powerKw":null,"socPercent":null,"voltageV":null,"currentA":null},"post":true}
+{"fn":"parseTelemetry","args":[{"meterValue":[{"sampledValue":[{"value":"10","unit":0,"measurand":"Energy.Active.Import.Register"}]}]}],"ok":{"energyWh":10,"powerKw":null,"socPercent":null,"voltageV":null,"currentA":null},"post":true}
+{"fn":"parseTelemetry","args":[{"meterValue":[{"sampledValue":[{"value":"10","unit":"kWh","measurand":""}]}]}],"ok":{"energyWh":10000,"powerKw":null,"socPercent":null,"voltageV":null,"currentA":null},"post":true}
+{"fn":"parseTelemetry","args":[{"meterValue":[{"sampledValue":[{"value":"10","unit":"kWh","measurand":false}]}]}],"ok":{"energyWh":10000,"powerKw":null,"socPercent":null,"voltageV":null,"currentA":null},"post":true}
+{"fn":"parseTelemetry","args":[{"meterValue":[{"sampledValue":[{"value":"10","unit":"kWh","measurand":0}]}]}],"ok":{"energyWh":10000,"powerKw":null,"socPercent":null,"voltageV":null,"currentA":null},"post":true}
+{"fn":"parseTelemetry","args":[{"meterValue":[{"sampledValue":[{"value":"10","unit":"kWh","measurand":true}]}]}],"ok":{"energyWh":null,"powerKw":null,"socPercent":null,"voltageV":null,"currentA":null},"post":true}
+{"fn":"parseTelemetry","args":[{"meterValue":[{"sampledValue":[{"value":"10","unit":true,"measurand":"Energy.Active.Import.Register"}]}]}],"ok":{"energyWh":null,"powerKw":null,"socPercent":null,"voltageV":null,"currentA":null},"post":true}
+{"fn":"parseTelemetry","args":[{"meterValue":[{"sampledValue":[{"value":"2500","unit":"","measurand":"Power.Active.Import"}]}]}],"ok":{"energyWh":null,"powerKw":2.5,"socPercent":null,"voltageV":null,"currentA":null},"post":true}
+{"fn":"parseTelemetry","args":[{"meterValue":[{"sampledValue":[{"value":"2500","unit":false,"measurand":"Power.Active.Import"}]}]}],"ok":{"energyWh":null,"powerKw":2.5,"socPercent":null,"voltageV":null,"currentA":null},"post":true}
+{"fn":"parseTelemetry","args":[{"meterValue":[{"sampledValue":[{"value":"2500","unit":"kw","measurand":"Power.Active.Import"}]}]}],"ok":{"energyWh":null,"powerKw":null,"socPercent":null,"voltageV":null,"currentA":null},"post":true}
+{"fn":"parseTelemetry","args":[{"meterValue":[{"sampledValue":[{"value":"10","unit":"kwh","measurand":"Energy.Active.Import.Register"}]}]}],"ok":{"energyWh":null,"powerKw":null,"socPercent":null,"voltageV":null,"currentA":null},"post":true}
+{"fn":"parseTelemetry","args":[{"meterValue":[{"sampledValue":[{"value":"0x10","unit":"Wh","measurand":"Energy.Active.Import.Register"}]}]}],"ok":{"energyWh":16,"powerKw":null,"socPercent":null,"voltageV":null,"currentA":null},"post":true}
+{"fn":"parseTelemetry","args":[{"meterValue":[{"sampledValue":[{"value":"0b10","unit":"Wh","measurand":"Energy.Active.Import.Register"}]}]}],"ok":{"energyWh":2,"powerKw":null,"socPercent":null,"voltageV":null,"currentA":null},"post":true}
+{"fn":"parseTelemetry","args":[{"meterValue":[{"sampledValue":[{"value":"0o10","unit":"Wh","measurand":"Energy.Active.Import.Register"}]}]}],"ok":{"energyWh":8,"powerKw":null,"socPercent":null,"voltageV":null,"currentA":null},"post":true}
+{"fn":"parseTelemetry","args":[{"meterValue":[{"sampledValue":[{"value":"  42\t","unit":"Wh","measurand":"Energy.Active.Import.Register"}]}]}],"ok":{"energyWh":42,"powerKw":null,"socPercent":null,"voltageV":null,"currentA":null},"post":true}
+{"fn":"parseTelemetry","args":[{"meterValue":[{"sampledValue":[{"value":".5","unit":"Wh","measurand":"Energy.Active.Import.Register"}]}]}],"ok":{"energyWh":0.5,"powerKw":null,"socPercent":null,"voltageV":null,"currentA":null},"post":true}
+{"fn":"parseTelemetry","args":[{"meterValue":[{"sampledValue":[{"value":"5.","unit":"Wh","measurand":"Energy.Active.Import.Register"}]}]}],"ok":{"energyWh":5,"powerKw":null,"socPercent":null,"voltageV":null,"currentA":null},"post":true}
+{"fn":"parseTelemetry","args":[{"meterValue":[{"sampledValue":[{"value":"+.5","unit":"Wh","measurand":"Energy.Active.Import.Register"}]}]}],"ok":{"energyWh":0.5,"powerKw":null,"socPercent":null,"voltageV":null,"currentA":null},"post":true}
+{"fn":"parseTelemetry","args":[{"meterValue":[{"sampledValue":[{"value":"1e2","unit":"Wh","measurand":"Energy.Active.Import.Register"}]}]}],"ok":{"energyWh":100,"powerKw":null,"socPercent":null,"voltageV":null,"currentA":null},"post":true}
+{"fn":"parseTelemetry","args":[{"meterValue":[{"sampledValue":[{"value":"1e999","unit":"Wh","measurand":"Energy.Active.Import.Register"}]}]}],"ok":{"energyWh":null,"powerKw":null,"socPercent":null,"voltageV":null,"currentA":null},"post":true}
+{"fn":"parseTelemetry","args":[{"meterValue":[{"sampledValue":[{"value":"-0","unit":"Wh","measurand":"Energy.Active.Import.Register"}]}]}],"ok":{"energyWh":{"$num":"-0"},"powerKw":null,"socPercent":null,"voltageV":null,"currentA":null},"post":true}
+{"fn":"parseTelemetry","args":[{"meterValue":[{"sampledValue":[{"value":"abc","unit":"Wh","measurand":"Energy.Active.Import.Register"}]}]}],"ok":{"energyWh":null,"powerKw":null,"socPercent":null,"voltageV":null,"currentA":null},"post":true}
+{"fn":"parseTelemetry","args":[{"meterValue":[{"sampledValue":[{"value":[],"unit":"Wh","measurand":"Energy.Active.Import.Register"}]}]}],"ok":{"energyWh":0,"powerKw":null,"socPercent":null,"voltageV":null,"currentA":null},"post":true}
+{"fn":"parseTelemetry","args":[{"meterValue":[{"sampledValue":[{"value":[null],"unit":"Wh","measurand":"Energy.Active.Import.Register"}]}]}],"ok":{"energyWh":0,"powerKw":null,"socPercent":null,"voltageV":null,"currentA":null},"post":true}
+{"fn":"parseTelemetry","args":[{"meterValue":[{"sampledValue":[{"value":["2"],"unit":"Wh","measurand":"Energy.Active.Import.Register"}]}]}],"ok":{"energyWh":2,"powerKw":null,"socPercent":null,"voltageV":null,"currentA":null},"post":true}
+{"fn":"parseTelemetry","args":[{"meterValue":[{"sampledValue":[{"value":[["2"]],"unit":"Wh","measurand":"Energy.Active.Import.Register"}]}]}],"ok":{"energyWh":2,"powerKw":null,"socPercent":null,"voltageV":null,"currentA":null},"post":true}
+{"fn":"parseTelemetry","args":[{"meterValue":[{"sampledValue":[{"value":["1","2"],"unit":"Wh","measurand":"Energy.Active.Import.Register"}]}]}],"ok":{"energyWh":null,"powerKw":null,"socPercent":null,"voltageV":null,"currentA":null},"post":true}
+{"fn":"parseTelemetry","args":[{"meterValue":[{"sampledValue":[{"value":[null,"2"],"unit":"Wh","measurand":"Energy.Active.Import.Register"}]}]}],"ok":{"energyWh":null,"powerKw":null,"socPercent":null,"voltageV":null,"currentA":null},"post":true}
+{"fn":"parseTelemetry","args":[{"meterValue":[{"sampledValue":[{"value":"1e308","unit":"kWh","measurand":"Energy.Active.Import.Register"},{"value":"-2500","unit":"W","measurand":"Power.Active.Import"},{"value":{},"measurand":"SoC"},{"value":"12","measurand":"energy.active.import.register"}]}]}],"ok":{"energyWh":null,"powerKw":-2.5,"socPercent":null,"voltageV":null,"currentA":null},"post":true}
+{"fn":"parseTelemetry","args":[{"meterValue":[{"sampledValue":[{"value":"100","unit":"Wh","measurand":"Energy.Active.Import.Register"},{"value":"bad","unit":"Wh","measurand":"Energy.Active.Import.Register"}]}]}],"ok":{"energyWh":100,"powerKw":null,"socPercent":null,"voltageV":null,"currentA":null},"post":true}
+{"fn":"parseTelemetry","args":[{"meterValue":[{"sampledValue":[{"value":"100","unit":"Wh","measurand":"Energy.Active.Import.Register"},{"value":"200","unit":"bad","measurand":"Energy.Active.Import.Register"}]}]}],"ok":{"energyWh":100,"powerKw":null,"socPercent":null,"voltageV":null,"currentA":null},"post":true}
+{"fn":"parseTelemetry","args":[{"meterValue":[{"sampledValue":[{"value":"-5","measurand":"SoC"},{"value":"0","measurand":"Voltage"},{"value":"-16","measurand":"Current.Import"}]}]}],"ok":{"energyWh":null,"powerKw":null,"socPercent":-5,"voltageV":0,"currentA":-16},"post":true}
+{"fn":"parseTelemetry","args":[{"meterValue":[[]]}],"ok":{"energyWh":null,"powerKw":null,"socPercent":null,"voltageV":null,"currentA":null},"post":true}
+{"fn":"parseTelemetry","args":[{"meterValue":[[{"sampledValue":[{"value":"10","measurand":"SoC"}]}]]}],"ok":{"energyWh":null,"powerKw":null,"socPercent":null,"voltageV":null,"currentA":null},"post":true}
+{"fn":"parseTelemetry","args":[{"meterValue":[{"sampledValue":[["not-a-sample"]]}]}],"ok":{"energyWh":null,"powerKw":null,"socPercent":null,"voltageV":null,"currentA":null},"post":true}
+{"fn":"parseMeterWh","args":[{"meterValue":[{"sampledValue":[{"value":"-0","unit":"Wh","measurand":"Energy.Active.Import.Register"}]}]}],"ok":{"$num":"-0"},"post":true}
+{"fn":"parseMeterWh","args":[{"meterValue":[{"sampledValue":[{"value":"1e308","unit":"kWh","measurand":"Energy.Active.Import.Register"}]}]}],"ok":null,"post":true}
 {"fn":"parseMeterWh","args":[{"meterValue":[{"sampledValue":[{"value":"500","measurand":"Energy.Active.Import.Register"}]}]}],"ok":500,"post":true}
 {"fn":"parseTelemetry","args":[{"meterValue":[{"sampledValue":[{"value":"500","measurand":"Energy.Active.Import.Register"}]}]}],"ok":{"energyWh":500,"powerKw":null,"socPercent":null,"voltageV":null,"currentA":null},"post":true}
 {"fn":"parseMeterWh","args":[{"meterValue":[{"sampledValue":[{"value":"1.5","unit":"kWh","measurand":"Energy.Active.Import.Register"}]}]}],"ok":1500,"post":true}
