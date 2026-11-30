@@ -136,7 +136,11 @@ async function run() {
       meterValue: [
         {
           timestamp: new Date().toISOString(),
-          sampledValue: [{ value: String(meter), unit: "Wh", measurand: "Energy.Active.Import.Register" }],
+          sampledValue: [
+            { value: String(meter), unit: "Wh", measurand: "Energy.Active.Import.Register" },
+            { value: "52.4", unit: "kW", measurand: "Power.Active.Import" },
+            { value: String(30 + i * 12), unit: "Percent", measurand: "SoC" },
+          ],
         },
       ],
     });

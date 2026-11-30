@@ -99,7 +99,11 @@ export default function SessionDetailPage() {
   const hours = Math.floor(durMin / 60);
   const mins = durMin % 60;
   const power = session.slot?.powerKw || 60;
-  const energy = session.energyKwh || (session.status === "ACTIVE" ? Math.min(60, (durMin / 60) * power * 0.9) : 0);
+  // Ưu tiên số đo thật: energyKwh (chốt phiên) → liveEnergyKwh (OCPP MeterValues).
+  // Chỉ khi trụ chưa gửi telemetry mới fallback ước tính — và phải gắn nhãn rõ.
+  const measuredKwh = session.energyKwh ?? session.liveEnergyKwh ?? null;
+  const isEstimate = measuredKwh == null;
+  const energy = measuredKwh ?? (session.status === "ACTIVE" ? Math.min(60, (durMin / 60) * power * 0.9) : 0);
   const progress = Math.min(100, Math.round((energy / 60) * 100));
   const isActive = session.status === "ACTIVE";
   const estCost = Math.round(energy * 3858);
@@ -148,7 +152,9 @@ export default function SessionDetailPage() {
               </div>
 
               <div className="text-left sm:text-right">
-                <p className="text-xs text-emerald-200 uppercase font-semibold">Điện năng nạp được</p>
+                <p className="text-xs text-emerald-200 uppercase font-semibold">
+                  Điện năng nạp được {isEstimate && isActive ? "(ước tính — trụ chưa gửi telemetry)" : "(số đo trụ)"}
+                </p>
                 <p className="text-4xl sm:text-5xl font-black font-mono tracking-tight text-white mt-0.5">
                   {energy.toFixed(2)} <span className="text-lg font-normal">kWh</span>
                 </p>
@@ -160,7 +166,7 @@ export default function SessionDetailPage() {
               <div className="flex justify-between text-xs text-emerald-100 font-semibold">
                 <span className="flex items-center gap-1.5">
                   <Icon name="batterycharging" className="w-4 h-4 text-emerald-300" />
-                  Mức pin sạc ước tính: {progress}%
+                  {session.liveSocPercent != null ? `Mức pin (SoC thực từ trụ): ${Math.round(session.liveSocPercent)}%` : `Mức pin sạc ước tính: ${progress}%`}
                 </span>
                 <span className="font-mono">Chu kỳ pin 60 kWh</span>
               </div>
@@ -189,14 +195,16 @@ export default function SessionDetailPage() {
               </div>
 
               <div className="p-3 bg-black/20 backdrop-blur-md rounded-2xl border border-white/10">
-                <p className="text-[10px] uppercase font-bold text-emerald-200 tracking-wider">Tốc độ trung bình</p>
+                <p className="text-[10px] uppercase font-bold text-emerald-200 tracking-wider">
+                  {session.livePowerKw != null ? "Công suất hiện tại" : "Tốc độ trung bình"}
+                </p>
                 <p className="text-lg sm:text-xl font-bold font-mono mt-1 text-teal-200">
-                  {durMin > 0 ? ((energy * 60) / durMin).toFixed(1) : "0.0"} kW
+                  {session.livePowerKw != null ? session.livePowerKw.toFixed(1) : durMin > 0 ? ((energy * 60) / durMin).toFixed(1) : "0.0"} kW
                 </p>
               </div>
 
               <div className="p-3 bg-black/20 backdrop-blur-md rounded-2xl border border-white/10">
-                <p className="text-[10px] uppercase font-bold text-emerald-200 tracking-wider">Tạm tính cước</p>
+                <p className="text-[10px] uppercase font-bold text-emerald-200 tracking-wider">Tạm tính cước (ước tính)</p>
                 <p className="text-lg sm:text-xl font-bold font-mono mt-1 text-amber-300">
                   {estCost.toLocaleString("vi-VN")} ₫
                 </p>

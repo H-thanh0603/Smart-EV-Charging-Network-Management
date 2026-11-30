@@ -216,11 +216,13 @@ export function setAuthCookies(res: NextResponse, accessToken: string, refreshTo
     maxAge: 15 * 60, // 15 minutes
   });
 
+  // path /api/auth (không phải /api/auth/refresh): logout cũng cần đọc được
+  // cookie này để revoke — nếu không refresh token không bao giờ bị vô hiệu khi logout.
   res.cookies.set("ev_refresh", refreshToken, {
     httpOnly: true,
     secure: isProd,
     sameSite: "lax",
-    path: "/api/auth/refresh",
+    path: "/api/auth",
     maxAge: 7 * 24 * 60 * 60, // 7 days
   });
 
@@ -230,6 +232,6 @@ export function setAuthCookies(res: NextResponse, accessToken: string, refreshTo
 export function clearAuthCookies(res: NextResponse) {
   // Cookie path phải khớp đúng path lúc set, nếu không browser giữ refresh token lại.
   res.cookies.set("ev_token", "", { path: "/", maxAge: 0 });
-  res.cookies.set("ev_refresh", "", { path: "/api/auth/refresh", maxAge: 0 });
+  res.cookies.set("ev_refresh", "", { path: "/api/auth", maxAge: 0 });
   return res;
 }

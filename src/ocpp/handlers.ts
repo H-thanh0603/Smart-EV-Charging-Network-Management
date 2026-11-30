@@ -398,25 +398,54 @@ async function handleStopTransaction(
   sendResult(entry.ws, uniqueId, { idTagInfo: { status: "Accepted" } });
 }
 
-/** Parse OCPP MeterValues → Wh mới nhất. Trả null nếu payload không có số đọc được. */
-export function parseMeterWh(payload: any): number | null {
+export type TelemetrySample = {
+  energyWh: number | null;
+  powerKw: number | null;
+  socPercent: number | null;
+  voltageV: number | null;
+  currentA: number | null;
+};
+
+/** Parse OCPP MeterValues → chỉ số mới nhất theo measurand, chuẩn hoá đơn vị rõ ràng. */
+export function parseTelemetry(payload: any): TelemetrySample {
+  const out: TelemetrySample = { energyWh: null, powerKw: null, socPercent: null, voltageV: null, currentA: null };
   const values = payload?.meterValue;
-  if (!Array.isArray(values)) return null;
-  let latest: number | null = null;
+  if (!Array.isArray(values)) return out;
   for (const mv of values) {
     const samples = mv?.sampledValue;
     if (!Array.isArray(samples)) continue;
     for (const s of samples) {
-      // Chỉ cộng dồn Energy.Active.Import.Register — bỏ qua Power/SoC/Voltage kẻo sai số
-      const isEnergy = !s?.measurand || s.measurand === "Energy.Active.Import.Register";
       const v = Number(s?.value);
-      const unit = s?.unit || "Wh";
-      const wh = unit === "kWh" ? v * 1000 : unit === "Wh" ? v : NaN;
-      if (isEnergy && Number.isFinite(wh)) latest = wh; // sample cuối = chỉ số mới nhất
+      if (!Number.isFinite(v)) continue;
+      const measurand = s?.measurand || "Energy.Active.Import.Register";
+      const unit = s?.unit;
+      if (measurand === "Energy.Active.Import.Register") {
+        const u = unit || "Wh";
+        const wh = u === "kWh" ? v * 1000 : u === "Wh" ? v : NaN;
+        if (Number.isFinite(wh)) out.energyWh = wh;
+      } else if (measurand === "Power.Active.Import") {
+        const u = unit || "W";
+        const kw = u === "kW" ? v : u === "W" ? v / 1000 : NaN;
+        if (Number.isFinite(kw)) out.powerKw = kw;
+      } else if (measurand === "SoC") {
+        out.socPercent = v;
+      } else if (measurand === "Voltage") {
+        out.voltageV = v;
+      } else if (measurand === "Current.Import") {
+        out.currentA = v;
+      }
     }
   }
-  return latest;
+  return out;
 }
+
+/** Parse OCPP MeterValues → Wh mới nhất. Trả null nếu payload không có số đọc được. */
+export function parseMeterWh(payload: any): number | null {
+  return parseTelemetry(payload).energyWh;
+}
+
+// Giới nhịp ghi telemetry: tối đa 1 lần/20s mỗi txn để tránh write amplification.
+const lastTelemetryWrite = new Map<number, number>();
 
 async function handleMeterValues(
   entry: ConnectionEntry,
@@ -426,10 +455,49 @@ async function handleMeterValues(
   log: LogFn
 ) {
   const transactionId = Number(payload?.transactionId || 0);
-  const wh = parseMeterWh(payload);
-  if (wh != null) {
-    if (transactionId) lastMeterWh.set(transactionId, wh);
-    log(entry.chargePointId, `MeterValues txn=${transactionId} value=${wh}Wh`);
+  const tele = parseTelemetry(payload);
+  if (tele.energyWh != null && transactionId) {
+    lastMeterWh.set(transactionId, tele.energyWh);
+    log(entry.chargePointId, `MeterValues txn=${transactionId} value=${tele.energyWh}Wh`);
+  }
+
+  // Persist time-series + cache chỉ số mới nhất lên session (UI realtime đọc từ đây)
+  const hasData = tele.energyWh != null || tele.powerKw != null || tele.socPercent != null;
+  if (transactionId && hasData) {
+    const lastWrite = lastTelemetryWrite.get(transactionId) || 0;
+    if (Date.now() - lastWrite >= 20_000) {
+      lastTelemetryWrite.set(transactionId, Date.now());
+      const info = transactions.get(transactionId);
+      const sessionId = info?.sessionId;
+      if (sessionId) {
+        try {
+          await prisma.$transaction([
+            prisma.meterReading.create({
+              data: {
+                sessionId,
+                transactionId: String(transactionId),
+                energyWh: tele.energyWh,
+                powerKw: tele.powerKw,
+                socPercent: tele.socPercent,
+                voltageV: tele.voltageV,
+                currentA: tele.currentA,
+              },
+            }),
+            prisma.chargingSession.update({
+              where: { id: sessionId },
+              data: {
+                livePowerKw: tele.powerKw ?? undefined,
+                liveSocPercent: tele.socPercent ?? undefined,
+                liveEnergyKwh: tele.energyWh != null && info ? Math.max(tele.energyWh / 1000 - info.meterStart / 1000, 0) : undefined,
+                lastTelemetryAt: new Date(),
+              },
+            }),
+          ]);
+        } catch (e: any) {
+          log(entry.chargePointId, `telemetry persist error: ${e?.message}`);
+        }
+      }
+    }
   }
   sendResult(entry.ws, uniqueId, {});
 }

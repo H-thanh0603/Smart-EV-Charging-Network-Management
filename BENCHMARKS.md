@@ -22,3 +22,19 @@
 
 ## Sau cải tiến
 Chưa đo — sẽ điền bằng số liệu thực sau implementation.
+
+## Verification evidence — 2026-11-30 09:43 (+07:00)
+
+| Check | Kết quả | Bằng chứng |
+|---|---|---|
+| npm test | **69/69 PASS** | node:test suite, duration ~6.4s |
+| npx tsc --noEmit | **PASS** | exit 0 |
+| npm run build (Next 16.4.6) | **PASS** | production build exit 0 |
+| npm run lint | PASS, 0 errors / 361 warnings legacy | eslint 10 flat config |
+| Refresh rotation | first=200, reuse=401, rotated=200, post-logout=401 | curl cookie jar probe |
+| Rate limit API | 401×4 → 429×2 sau 4 login sai | probe x-forwarded-for random |
+| /api/stations/live anonymous | 200, 16 stations | curl |
+| /api/advisor/smart | 200, ranked có score/cost/slot/reasons | curl |
+| OCPP Boot→Meter→Stop E2E | Accepted toàn chuỗi, 14.0kWh chốt đúng | ocpp-simulator |
+| Telemetry persist | MeterReading row + live cache + invoice 44940đ | psql |
+| npm audit | 25 vulns (2 critical) → 13 (0 critical) | npm audit |

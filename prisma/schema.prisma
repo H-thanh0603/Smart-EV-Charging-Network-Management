@@ -175,6 +175,11 @@ model ChargingSession {
   // OCPP: id giao dịch bên charge point + chỉ số công tơ đầu — persist để sống sót sau restart
   transactionId String?
   meterStart    Float?
+  // Live telemetry cache — cập nhật từ OCPP MeterValues, đọc rẻ cho UI realtime
+  livePowerKw     Float?
+  liveSocPercent  Float?
+  liveEnergyKwh   Float?
+  lastTelemetryAt DateTime?
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 
@@ -182,10 +187,27 @@ model ChargingSession {
   slot        Slot         @relation(fields: [slotId], references: [id])
   reservation Reservation? @relation(fields: [reservationId], references: [id])
   invoice     Invoice?
+  meterReadings MeterReading[]
 
   @@index([status])
   @@index([userId, status])
   @@index([transactionId])
+}
+
+model MeterReading {
+  id            String   @id @default(cuid())
+  sessionId     String
+  transactionId String?
+  ts            DateTime @default(now())
+  energyWh      Float?
+  powerKw       Float?
+  socPercent    Float?
+  voltageV      Float?
+  currentA      Float?
+
+  session ChargingSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId, ts])
 }
 
 model Invoice {

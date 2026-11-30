@@ -15,7 +15,7 @@ import { createServer } from "http";
 import { existsSync, readFileSync } from "fs";
 import { prisma } from "../lib/prisma";
 import { logger } from "../lib/logger";
-import { ConnectionManager } from "./connection-manager";
+import { ConnectionManager, ConnectionEntry } from "./connection-manager";
 import { handleOcppCall, recoverTransactions, getActiveTransactionCount } from "./handlers";
 import { flushBuffer, getBufferStats, persistBuffer } from "./offline-buffer";
 import { isChargePointStale } from "./state-machine";
@@ -75,51 +75,24 @@ async function main() {
   console.log(`⚡ OCPP 1.6-J CSMS listening on ${tlsOpts ? "wss" : "ws"}://localhost:${PORT}/ocpp/{stationId}`);
   console.log(`   Health: http://localhost:${HEALTH_PORT}/health`);
 
-  wss.on("connection", async (ws, req) => {
-    // Authenticate by shared secret
-    if (req.headers["x-ocpp-secret"] !== SECRET) {
-      ws.close(1008, "Missing/invalid OCPP_SECRET");
-      return;
-    }
-
-    // Extract stationId from URL
-    const url = req.url || "";
-    const m = url.match(/\/ocpp\/(.+)$/);
-    const chargePointId = m ? decodeURIComponent(m[1]) : "";
-
-    // Verify station exists
-    const station = await prisma.station.findUnique({
-      where: { id: chargePointId },
-      select: { id: true, name: true },
-    });
-    if (!station) {
-      log(chargePointId, "Rejected: unknown station");
-      ws.close(1008, "Unknown charge point");
-      return;
-    }
-
-    // Load connectors
-    const slots = await prisma.slot.findMany({
-      where: { stationId: station.id },
-      orderBy: { slotNumber: "asc" },
-      select: { id: true },
-    });
-
-    // Register connection
-    const entry = manager.connect(chargePointId, ws, slots.length);
-    log(chargePointId, `Connected — "${station.name}", ${slots.length} connectors`);
-
-    // Flush any buffered messages for this charge point
-    const buffered = flushBuffer(chargePointId);
-    if (buffered.length > 0) {
-      log(chargePointId, `Replaying ${buffered.length} buffered messages`);
-      // Messages will be replayed as charge point sends messages (BootNotification triggers sync)
-    }
+  wss.on("connection", (ws, req) => {
+    // BUGFIX race condition: charge point gửi BootNotification NGAY khi handshake
+    // xong, trong khi ta còn đang await tra cứu DB. Nếu đăng ký listener sau các
+    // await đó, frame đầu tiên bị drop âm thầm và trụ không bao giờ boot được.
+    // Giải pháp: đăng ký listener đồng bộ ngay lập tức; handler chờ setup hoàn tất
+    // qua readyPromise. Listener ws không buffer message trước khi đăng ký.
+    let resolveReady!: (entry: ConnectionEntry | null) => void;
+    const readyPromise = new Promise<ConnectionEntry | null>((r) => { resolveReady = r; });
+    let entryRef: ConnectionEntry | null = null;
+    let cpId = "";
 
     ws.on("message", async (raw) => {
+      const entry = await readyPromise;
+      if (!entry) return;
+
       // Rate limit check
-      if (!manager.checkRateLimit(chargePointId)) {
-        logger.warn({ cp: chargePointId }, "Rate limited");
+      if (!manager.checkRateLimit(cpId)) {
+        logger.warn({ cp: cpId }, "Rate limited");
         return;
       }
 
@@ -132,22 +105,76 @@ async function main() {
       if (!Array.isArray(frame) || frame[0] !== 2) return;
 
       const [, uniqueId, action, payload] = frame;
-      manager.recordMessage(chargePointId);
+      manager.recordMessage(cpId);
 
       try {
         await handleOcppCall(ws, entry, action, payload, uniqueId, sendResult, sendError, log);
       } catch (e: any) {
-        log(chargePointId, `Error handling ${action}: ${e?.message}`);
+        log(cpId, `Error handling ${action}: ${e?.message}`);
         sendError(ws, uniqueId, "InternalError", e?.message || "error");
       }
     });
 
     ws.on("close", () => {
-      manager.disconnect(chargePointId);
-      log(chargePointId, "Disconnected");
+      if (entryRef) {
+        manager.disconnect(cpId);
+        log(cpId, "Disconnected");
+      }
     });
 
-    ws.on("error", (e) => log(chargePointId, "WS error:", e.message));
+    ws.on("error", (e) => log(cpId || "?", "WS error:", e.message));
+
+    (async () => {
+      // Authenticate by shared secret
+      if (req.headers["x-ocpp-secret"] !== SECRET) {
+        ws.close(1008, "Missing/invalid OCPP_SECRET");
+        resolveReady(null);
+        return;
+      }
+
+      // Extract stationId from URL
+      const url = req.url || "";
+      const m = url.match(/\/ocpp\/(.+)$/);
+      const chargePointId = m ? decodeURIComponent(m[1]) : "";
+      cpId = chargePointId;
+
+      // Verify station exists
+      const station = await prisma.station.findUnique({
+        where: { id: chargePointId },
+        select: { id: true, name: true },
+      });
+      if (!station) {
+        log(chargePointId, "Rejected: unknown station");
+        ws.close(1008, "Unknown charge point");
+        resolveReady(null);
+        return;
+      }
+
+      // Load connectors
+      const slots = await prisma.slot.findMany({
+        where: { stationId: station.id },
+        orderBy: { slotNumber: "asc" },
+        select: { id: true },
+      });
+
+      // Register connection
+      const entry = manager.connect(chargePointId, ws, slots.length);
+      entryRef = entry;
+      log(chargePointId, `Connected — "${station.name}", ${slots.length} connectors`);
+
+      // Flush any buffered messages for this charge point
+      const buffered = flushBuffer(chargePointId);
+      if (buffered.length > 0) {
+        log(chargePointId, `Replaying ${buffered.length} buffered messages`);
+        // Messages will be replayed as charge point sends messages (BootNotification triggers sync)
+      }
+
+      resolveReady(entry);
+    })().catch((e) => {
+      log(cpId || "?", `Connection setup error: ${e?.message}`);
+      try { ws.close(1011, "Setup error"); } catch { /* noop */ }
+      resolveReady(null);
+    });
   });
 
   // ── Health check server ──
