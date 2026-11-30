@@ -126,7 +126,7 @@ export default function StationsPage() {
   }, [stations, search, district, connector, power, brand, statusF, amenityF, sortBy, view, userLoc]);
 
   return (
-    <AppShell title="Mạng lưới Trạm sạc">
+    <AppShell title="Mạng lưới Trạm sạc" public>
       <div className="max-w-7xl mx-auto space-y-5">
         {/* Top Header & View Switcher */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
