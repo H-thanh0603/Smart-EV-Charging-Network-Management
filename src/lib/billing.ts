@@ -105,18 +105,30 @@ export async function assertNoBillingBlock(tx: Tx, userId: string) {
  * với chargingSession.create để không bao giờ có phiên ACTIVE thiếu hold.
  * Throw BillingError("INSUFFICIENT_BALANCE") nếu available không đủ.
  */
+async function lockWalletForUpdate(tx: Tx, userId: string): Promise<{ balance: number; heldAmount: number }> {
+  await tx.wallet.upsert({
+    where: { userId },
+    create: { userId, balance: 0, heldAmount: 0 },
+    update: {},
+  });
+  const rows = await tx.$queryRaw<Array<{ balance: number; heldAmount: number }>>`
+    SELECT "balance", "heldAmount" FROM "Wallet" WHERE "userId" = ${userId} FOR UPDATE
+  `;
+  return rows[0] ?? { balance: 0, heldAmount: 0 };
+}
+
+/**
+ * Đặt cọc preauth cho phiên sạc trong cùng transaction với session.create.
+ * Dùng SELECT ... FOR UPDATE khóa row ví chống race (over-commit heldAmount > balance).
+ */
 export async function placeHold(
   tx: Tx,
   userId: string,
   sessionId: string,
   amount: number
 ) {
-  // Đảm bảo ví tồn tại
-  const wallet = await tx.wallet.upsert({
-    where: { userId },
-    create: { userId, balance: 0 },
-    update: {},
-  });
+  if (amount < 0) throw new BillingError("INSUFFICIENT_BALANCE");
+  const wallet = await lockWalletForUpdate(tx, userId);
   const available = wallet.balance - wallet.heldAmount;
   if (available < amount) throw new BillingError("INSUFFICIENT_BALANCE");
 
@@ -130,10 +142,8 @@ export async function placeHold(
 }
 
 /**
- * Capture khi finalize: giải phóng hold, trừ ví số thực tế.
- * Trả về { captured, debt }. Không throw khi ví thiếu — capture tối đa
- * có thể, phần dư caller xử lý như nợ (invoice giữ UNPAID).
- * Nếu không có hold (session legacy), vẫn capture từ balance thường.
+ * Capture khi finalize: claim hold nguyên tử (ACTIVE -> CAPTURED), khóa row ví,
+ * giải phóng hold và trừ ví tối đa trong phần spendable (không lẹm hold phiên khác).
  */
 export async function captureHold(
   tx: Tx,
@@ -142,32 +152,37 @@ export async function captureHold(
   actualAmount: number,
   note: string
 ): Promise<{ captured: number; debt: number; hadHold: boolean }> {
-  const hold = await tx.walletHold.findUnique({ where: { sessionId } });
-  const hadHold = !!hold && hold.status === "ACTIVE";
+  const existingHold = await tx.walletHold.findUnique({ where: { sessionId } });
+  let hadHold = false;
+  let holdAmount = 0;
 
-  const wallet = await tx.wallet.findUnique({ where: { userId } });
-  const balance = wallet?.balance ?? 0;
-  const captured = Math.max(0, Math.min(actualAmount, balance));
-  const debt = actualAmount - captured;
-
-  if (hadHold) {
-    // Giải phóng hold trước — heldAmount không bao giờ âm (hold luôn <= phần đã increment)
-    await tx.wallet.update({
-      where: { userId },
-      data: {
-        heldAmount: { decrement: hold!.amount },
-        balance: { decrement: captured },
-      },
-    });
-    await tx.walletHold.update({
-      where: { id: hold!.id },
+  if (existingHold && existingHold.status === "ACTIVE") {
+    const claimed = await tx.walletHold.updateMany({
+      where: { id: existingHold.id, status: "ACTIVE" },
       data: { status: "CAPTURED", resolvedAt: new Date() },
     });
-  } else if (captured > 0) {
-    await tx.wallet.update({
+    if (claimed.count === 1) {
+      hadHold = true;
+      holdAmount = existingHold.amount;
+    }
+  }
+
+  const wallet = await lockWalletForUpdate(tx, userId);
+  const remainingHeld = hadHold ? Math.max(0, wallet.heldAmount - holdAmount) : wallet.heldAmount;
+  const spendable = Math.max(0, wallet.balance - remainingHeld);
+  const captured = Math.max(0, Math.min(actualAmount, spendable));
+  const debt = actualAmount - captured;
+
+  let newBalance = wallet.balance;
+  if (hadHold || captured > 0) {
+    const updated = await tx.wallet.update({
       where: { userId },
-      data: { balance: { decrement: captured } },
+      data: {
+        ...(hadHold ? { heldAmount: { decrement: Math.min(holdAmount, wallet.heldAmount) } } : {}),
+        ...(captured > 0 ? { balance: { decrement: captured } } : {}),
+      },
     });
+    newBalance = updated.balance;
   }
 
   if (captured > 0) {
@@ -176,7 +191,7 @@ export async function captureHold(
         userId,
         type: "PAYMENT",
         amount: -captured,
-        balance: balance - captured,
+        balance: newBalance,
         note,
       },
     });
@@ -186,41 +201,43 @@ export async function captureHold(
 
 /**
  * Release hold mà không thu tiền — phiên bị huỷ trước khi tiêu thụ.
- * Idempotent: không có hold ACTIVE thì noop.
+ * Idempotent + atomic CAS: 2 caller song song chỉ 1 lần trừ heldAmount.
  */
-export async function releaseHold(tx: Tx, sessionId: string) {
+export async function releaseHold(tx: Tx, sessionId: string): Promise<boolean> {
   const hold = await tx.walletHold.findUnique({ where: { sessionId } });
-  if (!hold || hold.status !== "ACTIVE") return;
-  await tx.wallet.update({
-    where: { userId: hold.userId },
-    data: { heldAmount: { decrement: hold.amount } },
-  });
-  await tx.walletHold.update({
-    where: { id: hold.id },
+  if (!hold || hold.status !== "ACTIVE") return false;
+  const claimed = await tx.walletHold.updateMany({
+    where: { id: hold.id, status: "ACTIVE" },
     data: { status: "RELEASED", resolvedAt: new Date() },
   });
+  if (claimed.count === 0) return false;
+  const wallet = await lockWalletForUpdate(tx, hold.userId);
+  const releaseAmt = Math.min(hold.amount, wallet.heldAmount);
+  if (releaseAmt > 0) {
+    await tx.wallet.update({
+      where: { userId: hold.userId },
+      data: { heldAmount: { decrement: releaseAmt } },
+    });
+  }
+  return true;
 }
 
 /**
- * Dọn hold mồ côi — session không còn ACTIVE nhưng hold chưa resolve
- * (crash giữa chừng). Cron gọi định kỳ; an toàn chạy lại nhiều lần.
+ * Dọn hold mồ côi — re-check session.status NGAY trong transaction trước khi release.
  */
 export async function sweepOrphanHolds(): Promise<number> {
-  // WalletHold cố tình không có FK tới session (session tạo cùng tx với hold,
-  // tránh vòng FK) — sweep join thủ công.
   const active = await prisma.walletHold.findMany({ where: { status: "ACTIVE" } });
   let swept = 0;
   for (const hold of active) {
-    const session = await prisma.chargingSession.findUnique({
-      where: { id: hold.sessionId },
-      select: { status: true },
-    });
-    if (!session || session.status !== "ACTIVE") {
-      await prisma.$transaction(async (tx) => {
-        await releaseHold(tx, hold.sessionId);
+    const released = await prisma.$transaction(async (tx) => {
+      const session = await tx.chargingSession.findUnique({
+        where: { id: hold.sessionId },
+        select: { status: true },
       });
-      swept++;
-    }
+      if (session && session.status === "ACTIVE") return false;
+      return releaseHold(tx, hold.sessionId);
+    });
+    if (released) swept++;
   }
   return swept;
 }

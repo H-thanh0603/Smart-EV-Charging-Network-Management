@@ -57,8 +57,8 @@ export async function POST(req: NextRequest, props: { params: Promise<{ id: stri
     return NextResponse.json({ error: "Phương thức không hỗ trợ" }, { status: 400 });
 
   const wallet = await prisma.wallet.findUnique({ where: { userId: u.id } });
-  if (!wallet || wallet.balance < finalAmount)
-    return NextResponse.json({ error: "Số dư ví không đủ" }, { status: 400 });
+  if (!wallet || wallet.balance - wallet.heldAmount < finalAmount)
+    return NextResponse.json({ error: "Số dư khả dụng trong ví không đủ" }, { status: 400 });
 
   try {
     await prisma.$transaction(async (tx) => {
@@ -69,7 +69,7 @@ export async function POST(req: NextRequest, props: { params: Promise<{ id: stri
           status: "PAID",
           paidAt: new Date(),
           paymentMethod: "WALLET",
-          subtotal: invoice.amount,
+          subtotal: invoice.subtotal ?? invoice.amount,
           discount,
           voucherCode: appliedVoucher?.code,
           pointsRedeemed,
@@ -78,16 +78,24 @@ export async function POST(req: NextRequest, props: { params: Promise<{ id: stri
       });
       if (claimed.count === 0) throw new Error("ALREADY_PAID");
 
-      const freshWallet = await tx.wallet.findUnique({ where: { userId: u.id } });
-      if (!freshWallet || freshWallet.balance < finalAmount) throw new Error("INSUFFICIENT_BALANCE");
-      const newBalance = freshWallet.balance - finalAmount;
-      await tx.wallet.update({ where: { userId: u.id }, data: { balance: newBalance } });
+      // Khóa row ví + kiểm tra available (balance - heldAmount) chống tiêu lẹm tiền preauth
+      const rows = await tx.$queryRaw<Array<{ balance: number; heldAmount: number }>>`
+        SELECT "balance", "heldAmount" FROM "Wallet" WHERE "userId" = ${u.id} FOR UPDATE
+      `;
+      const freshWallet = rows[0];
+      if (!freshWallet || freshWallet.balance - freshWallet.heldAmount < finalAmount) {
+        throw new Error("INSUFFICIENT_BALANCE");
+      }
+      const updatedWallet = await tx.wallet.update({
+        where: { userId: u.id },
+        data: { balance: { decrement: finalAmount } },
+      });
       await tx.walletTransaction.create({
         data: {
           userId: u.id,
           type: "PAYMENT",
           amount: -finalAmount,
-          balance: newBalance,
+          balance: updatedWallet.balance,
           note: `Thanh toán hoá đơn ${invoice.invoiceNo || invoice.id.slice(-6)}`,
         },
       });

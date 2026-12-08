@@ -166,10 +166,16 @@ export async function finalizeSession(
       },
     });
     if (pointsEarned > 0) {
-      const newPoints = session.user.loyaltyPoints + pointsEarned;
+      // Atomic increment chống lost-update khi finalize song song với redeem/dispute
+      const updatedUser = await tx.user.update({
+        where: { id: session.userId },
+        data: { loyaltyPoints: { increment: pointsEarned } },
+        select: { loyaltyPoints: true },
+      });
+      const newPoints = updatedUser.loyaltyPoints;
       await tx.user.update({
         where: { id: session.userId },
-        data: { loyaltyPoints: newPoints, loyaltyTier: tierFromPoints(newPoints) },
+        data: { loyaltyTier: tierFromPoints(newPoints) },
       });
       await tx.loyaltyTransaction.create({
         data: {

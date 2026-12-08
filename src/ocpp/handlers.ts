@@ -301,29 +301,23 @@ async function handleStartTransaction(
     return;
   }
 
-  // Idempotent: trụ retry cùng txn (mất mạng) trả lại transactionId cũ thay vì mở session mới
-  const inflight = await prisma.chargingSession.findFirst({
-    where: { slotId, status: "ACTIVE" },
-    select: { id: true, transactionId: true },
-  });
-  if (inflight?.transactionId) {
-    const txnId = Number(inflight.transactionId);
-    if (txnId) {
-      transactions.set(txnId, { sessionId: inflight.id, slotId, meterStart, connectorId });
-      log(cpId, `StartTransaction dedup connector=${connectorId} txn=${txnId}`);
-      sendResult(ws, uniqueId, { transactionId: txnId, idTagInfo: { status: "Accepted" } });
-      return;
-    }
-  }
-
   const transactionId = ++txCounter;
 
-  // Billing trong cùng transaction với session create: chặn user còn nợ,
-  // snapshot hệ số giá động (quote == bill), giữ tiền preauth. Không đủ số
-  // dư / còn nợ -> từ chối ngay trước khi tiêu thụ điện (OCPP Blocked).
-  let session: { id: string };
+  // Idempotent + atomic trong cùng transaction: partial unique index
+  // charging_session_one_active_per_slot chặn tuyệt đối 2 phiên ACTIVE/slot.
+  let session: { id: string; dedupTxnId?: number };
   try {
     session = await prisma.$transaction(async (tx) => {
+      const inflight = await tx.chargingSession.findFirst({
+        where: { slotId, status: "ACTIVE" },
+        select: { id: true, transactionId: true },
+      });
+      if (inflight?.transactionId) {
+        const existingTxn = Number(inflight.transactionId);
+        if (existingTxn) return { id: inflight.id, dedupTxnId: existingTxn };
+      }
+      if (inflight) throw new BillingError("SLOT_BUSY");
+
       const stationId = cpId;
       const billing = await prepareSessionBilling(tx, user.id, stationId);
       const created = await tx.chargingSession.create({
@@ -339,15 +333,28 @@ async function handleStartTransaction(
       });
       await placeHold(tx, user.id, created.id, billing.holdAmount);
       await tx.slot.update({ where: { id: slotId }, data: { status: "CHARGING" } });
-      return created;
+      return { id: created.id };
     });
-  } catch (e) {
+  } catch (e: unknown) {
     if (e instanceof BillingError) {
       log(cpId, `StartTransaction blocked user=${user.email} reason=${e.message}`);
       sendResult(ws, uniqueId, { transactionId: 0, idTagInfo: { status: "Blocked" } });
       return;
     }
+    const code = typeof e === "object" && e !== null && "code" in e ? (e as { code?: unknown }).code : undefined;
+    if (code === "P2002" || code === "23505") {
+      log(cpId, `StartTransaction slot conflict connector=${connectorId}`);
+      sendResult(ws, uniqueId, { transactionId: 0, idTagInfo: { status: "Blocked" } });
+      return;
+    }
     throw e;
+  }
+
+  if (session.dedupTxnId) {
+    transactions.set(session.dedupTxnId, { sessionId: session.id, slotId, meterStart, connectorId });
+    log(cpId, `StartTransaction dedup connector=${connectorId} txn=${session.dedupTxnId}`);
+    sendResult(ws, uniqueId, { transactionId: session.dedupTxnId, idTagInfo: { status: "Accepted" } });
+    return;
   }
 
   // Track in memory

@@ -37,9 +37,9 @@ export async function seedStation() {
   });
 }
 
-export async function seedSlot(stationId: string) {
+export async function seedSlot(stationId: string, overrides: Record<string, unknown> = {}) {
   return prisma.slot.create({
-    data: { slotNumber: "A1", connectorType: "CCS2", powerKw: 60, status: "AVAILABLE", stationId },
+    data: { slotNumber: "A1", connectorType: "CCS2", powerKw: 60, status: "AVAILABLE", stationId, ...overrides },
   });
 }
 

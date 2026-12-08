@@ -220,15 +220,31 @@ export const PUT = safeRoute(async (req: NextRequest) => {
   const compPoints = newStatus === "COMPENSATED" ? compensationPoints || 0 : 0;
 
   await prisma.$transaction(async (tx) => {
-    // Re-read trong tx — 2 admin duyệt song song chỉ 1 payout được (chống double refund)
-    const fresh = await tx.auditLog.findUnique({ where: { id: log.id } });
+    // Khóa row AuditLog bằng FOR UPDATE — chống 2 admin duyệt song song trên READ COMMITTED
+    const lockedRows = await tx.$queryRaw<Array<{ id: string; detail: string | null }>>`
+      SELECT "id", "detail" FROM "AuditLog" WHERE "id" = ${log.id} FOR UPDATE
+    `;
+    const fresh = lockedRows[0];
     let freshData: Record<string, unknown>;
     try {
       freshData = JSON.parse(fresh?.detail || "{}") as Record<string, unknown>;
     } catch {
       throw new ApiError("Dữ liệu khiếu nại hỏng", 500, "DISPUTE_CORRUPT");
     }
-    if (freshData.status !== currentStatus) throw new ApiError(`Trạng thái đã đổi bởi người khác (hiện: ${freshData.status})`, 409, "DISPUTE_CONFLICT");
+    if (freshData.status !== currentStatus) {
+      throw new ApiError(`Trạng thái đã đổi bởi người khác (hiện: ${String(freshData.status)})`, 409, "DISPUTE_CONFLICT");
+    }
+    // Chống double-refund xuyên endpoint (PUT /admin/disputes vs POST /invoices/[id]/refund)
+    const linkedInvoiceId = typeof freshData.invoiceId === "string" && freshData.invoiceId ? freshData.invoiceId : null;
+    if (newStatus === "REFUNDED" && linkedInvoiceId) {
+      const invClaimed = await tx.invoice.updateMany({
+        where: { id: linkedInvoiceId, status: "PAID" },
+        data: { status: "REFUNDED" },
+      });
+      if (invClaimed.count === 0) {
+        throw new ApiError("Hóa đơn đã được hoàn tiền hoặc không ở trạng thái PAID", 409, "INVOICE_NOT_REFUNDABLE");
+      }
+    }
     await tx.auditLog.update({
       where: { id: log.id },
       data: { detail: JSON.stringify(updatedDetail) },
@@ -244,9 +260,13 @@ export const PUT = safeRoute(async (req: NextRequest) => {
       });
     }
     if (userId && compPoints > 0) {
-      const u = await tx.user.findUnique({ where: { id: userId }, select: { loyaltyPoints: true } });
-      const newPoints = (u?.loyaltyPoints || 0) + compPoints;
-      await tx.user.update({ where: { id: userId }, data: { loyaltyPoints: newPoints, loyaltyTier: tierFromPoints(newPoints) } });
+      const updatedUser = await tx.user.update({
+        where: { id: userId },
+        data: { loyaltyPoints: { increment: compPoints } },
+        select: { loyaltyPoints: true },
+      });
+      const newPoints = updatedUser.loyaltyPoints;
+      await tx.user.update({ where: { id: userId }, data: { loyaltyTier: tierFromPoints(newPoints) } });
       await tx.loyaltyTransaction.create({
         data: { userId, type: "EARN", points: compPoints, balance: newPoints, reason: `Đền bù khiếu nại ${id}` },
       });

@@ -36,14 +36,26 @@ export async function cronTick() {
       // Claim 1 lần: 2 cron tick song song chỉ 1 huỷ + phạt được (chống double penalty)
       const c = await tx.reservation.updateMany({ where: { id: r.id, status: "PENDING" }, data: { status: "CANCELLED" } });
       if (c.count === 0) return 0;
-      const wallet = await tx.wallet.upsert({
+      await tx.wallet.upsert({
         where: { userId: r.userId },
-        update: { balance: { decrement: NO_SHOW_FEE } },
-        create: { userId: r.userId, balance: -NO_SHOW_FEE },
+        update: {},
+        create: { userId: r.userId, balance: 0, heldAmount: 0 },
       });
-      await tx.walletTransaction.create({
-        data: { userId: r.userId, type: "PENALTY", amount: -NO_SHOW_FEE, balance: wallet.balance, note: `Phạt no-show lịch ${r.startTime.toLocaleString("vi-VN")}` },
-      });
+      const rows = await tx.$queryRaw<Array<{ balance: number; heldAmount: number }>>`
+        SELECT "balance", "heldAmount" FROM "Wallet" WHERE "userId" = ${r.userId} FOR UPDATE
+      `;
+      const cur = rows[0] ?? { balance: 0, heldAmount: 0 };
+      const spendable = Math.max(0, cur.balance - cur.heldAmount);
+      const debit = Math.min(NO_SHOW_FEE, spendable);
+      if (debit > 0) {
+        const wallet = await tx.wallet.update({
+          where: { userId: r.userId },
+          data: { balance: { decrement: debit } },
+        });
+        await tx.walletTransaction.create({
+          data: { userId: r.userId, type: "PENALTY", amount: -debit, balance: wallet.balance, note: `Phạt no-show lịch ${r.startTime.toLocaleString("vi-VN")}` },
+        });
+      }
       return 1;
     });
     if (!claimed) continue;

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { verifyVNPayCallback, parseVNPayResponseCode, type VNPayCallbackParams } from "@/lib/vnpay";
 import { logger } from "@/lib/logger";
+import { releaseHold } from "@/lib/billing";
 
 export const dynamic = "force-dynamic";
 
@@ -67,20 +68,30 @@ export async function GET(req: NextRequest) {
       return NextResponse.redirect(new URL("/payment/failed?reason=amount_mismatch", req.url));
     }
 
-    // Update invoice to PAID
-    await prisma.invoice.update({
-      where: { id: invoice.id },
-      data: {
-        status: "PAID",
-        paidAt: new Date(),
-        paymentMethod: "VNPAY",
-      },
-    });
+    // Atomic claim UNPAID -> PAID + giải phóng hold (nếu còn) trong cùng transaction
+    await prisma.$transaction(async (tx) => {
+      const claimed = await tx.invoice.updateMany({
+        where: { id: invoice.id, status: "UNPAID" },
+        data: {
+          status: "PAID",
+          paidAt: new Date(),
+          paymentMethod: "VNPAY",
+        },
+      });
+      if (claimed.count === 0) return;
 
-    // Update session status
-    await prisma.chargingSession.update({
-      where: { id: invoice.sessionId },
-      data: { status: "COMPLETED", endTime: new Date() },
+      await releaseHold(tx, invoice.sessionId);
+      const session = await tx.chargingSession.findUnique({
+        where: { id: invoice.sessionId },
+        select: { status: true, slotId: true },
+      });
+      if (session && session.status === "ACTIVE") {
+        await tx.chargingSession.updateMany({
+          where: { id: invoice.sessionId, status: "ACTIVE" },
+          data: { status: "COMPLETED", endTime: new Date() },
+        });
+        await tx.slot.update({ where: { id: session.slotId }, data: { status: "AVAILABLE" } });
+      }
     });
 
     log.info("VNPay payment successful", { orderId: vnp_TxnRef, amount: invoice.amount });
@@ -88,13 +99,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.redirect(new URL(`/sessions/${invoice.sessionId}?paid=true`, req.url));
   } else {
     log.warn("VNPay payment failed", { orderId: vnp_TxnRef, code: vnp_ResponseCode });
-
-    // Update invoice to FAILED
-    await prisma.invoice.update({
-      where: { id: invoice.id },
-      data: { status: "FAILED" },
-    });
-
+    // Giữ invoice ở trạng thái UNPAID (không đặt FAILED để không vượt assertNoBillingBlock)
     return NextResponse.redirect(
       new URL(`/payment/failed?reason=${response.message}`, req.url)
     );

@@ -33,18 +33,23 @@ export async function GET(req: NextRequest) {
         }
       });
       if (claimed.count === 0) return true;
-      let wallet = await tx.wallet.findUnique({ where: { userId: payment.userId } });
-      if (!wallet) wallet = await tx.wallet.create({ data: { userId: payment.userId, balance: 0 } });
-      const newBalance = wallet.balance + payment.amount;
-      await tx.wallet.update({ where: { userId: payment.userId }, data: { balance: newBalance } });
+      const wallet = await tx.wallet.upsert({
+        where: { userId: payment.userId },
+        update: { balance: { increment: payment.amount } },
+        create: { userId: payment.userId, balance: payment.amount },
+      });
       await tx.walletTransaction.create({
-        data: { userId: payment.userId, type: "TOPUP", amount: payment.amount, balance: newBalance, note: `Nạp qua VNPay (IPN)`, paymentId: payment.id }
+        data: { userId: payment.userId, type: "TOPUP", amount: payment.amount, balance: wallet.balance, note: `Nạp qua VNPay (IPN)`, paymentId: payment.id }
       });
       return false;
     });
     if (failed) return NextResponse.json({ RspCode: "02", Message: "Already updated" });
   } else {
-    await prisma.payment.update({ where: { id: payment.id }, data: { status: "FAILED", responseCode: result.responseCode } });
+    // Chỉ PENDING -> FAILED: không bao giờ ghi đè SUCCESS đã thanh toán
+    await prisma.payment.updateMany({
+      where: { id: payment.id, status: "PENDING" },
+      data: { status: "FAILED", responseCode: result.responseCode },
+    });
   }
 
   return NextResponse.json({ RspCode: "00", Message: "Success" });

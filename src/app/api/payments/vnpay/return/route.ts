@@ -39,16 +39,17 @@ export async function GET(req: NextRequest) {
       });
       if (claimed.count === 0) return false;
 
-      let wallet = await tx.wallet.findUnique({ where: { userId: payment.userId } });
-      if (!wallet) wallet = await tx.wallet.create({ data: { userId: payment.userId, balance: 0 } });
-      const newBalance = wallet.balance + payment.amount;
-      await tx.wallet.update({ where: { userId: payment.userId }, data: { balance: newBalance } });
+      const wallet = await tx.wallet.upsert({
+        where: { userId: payment.userId },
+        update: { balance: { increment: payment.amount } },
+        create: { userId: payment.userId, balance: payment.amount },
+      });
       await tx.walletTransaction.create({
         data: {
           userId: payment.userId,
           type: "TOPUP",
           amount: payment.amount,
-          balance: newBalance,
+          balance: wallet.balance,
           note: `Nạp qua VNPay (${result.bankCode || "BANK"} - ${result.bankTranNo || "N/A"})`,
           paymentId: payment.id,
         }
@@ -67,8 +68,9 @@ export async function GET(req: NextRequest) {
     if (!credited) return NextResponse.redirect(new URL(`/wallet?status=already_paid`, req.url));
     return NextResponse.redirect(new URL(`/wallet?status=success&amount=${payment.amount}&txn=${result.txnRef}`, req.url));
   } else {
-    await prisma.payment.update({
-      where: { id: payment.id },
+    // Chỉ PENDING -> FAILED: không ghi đè SUCCESS
+    await prisma.payment.updateMany({
+      where: { id: payment.id, status: "PENDING" },
       data: { status: "FAILED", responseCode: result.responseCode }
     });
     return NextResponse.redirect(new URL(`/wallet?status=failed&code=${result.responseCode}`, req.url));

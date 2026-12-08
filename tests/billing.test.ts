@@ -55,15 +55,67 @@ test("placeHold giữ tiền: available giảm, thiếu thì throw", async () =>
   assert.equal(w!.balance, 100_000);
   assert.equal(w!.heldAmount, 40_000); // available = 60k
 
-  // Giữ vượt available phải throw
+  // Giữ vượt available (trên slot khác) phải throw
+  const slot2 = await seedSlot(station.id, { slotNumber: "S2" });
   const s2 = await prisma.chargingSession.create({
-    data: { userId: user.id, slotId: slot.id, startTime: new Date(), status: "ACTIVE" },
+    data: { userId: user.id, slotId: slot2.id, startTime: new Date(), status: "ACTIVE" },
   });
   await assert.rejects(
     prisma.$transaction(async (tx) => {
       await placeHold(tx, user.id, s2.id, 70_000);
     }),
-    (e: any) => e instanceof BillingError && e.message === "INSUFFICIENT_BALANCE"
+    (e: unknown) => e instanceof BillingError && e.message === "INSUFFICIENT_BALANCE"
+  );
+});
+
+test("DB invariants: 1 ACTIVE session/slot + parallel placeHold/releaseHold safety + CHECK constraints", async () => {
+  await resetDb();
+  const user = await seedUserWithWallet(100_000);
+  const station = await seedStation();
+  const slot1 = await seedSlot(station.id, { slotNumber: "A1" });
+  const slot2 = await seedSlot(station.id, { slotNumber: "A2" });
+
+  const s1 = await prisma.chargingSession.create({
+    data: { userId: user.id, slotId: slot1.id, startTime: new Date(), status: "ACTIVE" },
+  });
+  // Partial unique index must block a 2nd ACTIVE session on the same slot
+  await assert.rejects(
+    prisma.chargingSession.create({
+      data: { userId: user.id, slotId: slot1.id, startTime: new Date(), status: "ACTIVE" },
+    })
+  );
+
+  // Two parallel holds of 60k against 100k balance: exactly 1 succeeds, heldAmount <= balance
+  const s2 = await prisma.chargingSession.create({
+    data: { userId: user.id, slotId: slot2.id, startTime: new Date(), status: "ACTIVE" },
+  });
+  const holdResults = await Promise.allSettled([
+    prisma.$transaction((tx) => placeHold(tx, user.id, s1.id, 60_000)),
+    prisma.$transaction((tx) => placeHold(tx, user.id, s2.id, 60_000)),
+  ]);
+  assert.equal(holdResults.filter((r) => r.status === "fulfilled").length, 1);
+  assert.equal(holdResults.filter((r) => r.status === "rejected").length, 1);
+
+  const wAfterHold = await prisma.wallet.findUnique({ where: { userId: user.id } });
+  assert.equal(wAfterHold!.heldAmount, 60_000);
+  assert.ok(wAfterHold!.heldAmount <= wAfterHold!.balance);
+
+  // Two parallel releaseHold calls must only decrement heldAmount once
+  const activeHold = await prisma.walletHold.findFirst({ where: { userId: user.id, status: "ACTIVE" } });
+  const relResults = await Promise.all([
+    prisma.$transaction((tx) => releaseHold(tx, activeHold!.sessionId)),
+    prisma.$transaction((tx) => releaseHold(tx, activeHold!.sessionId)),
+  ]);
+  assert.equal(relResults.filter(Boolean).length, 1);
+  const wAfterRelease = await prisma.wallet.findUnique({ where: { userId: user.id } });
+  assert.equal(wAfterRelease!.heldAmount, 0);
+
+  // Postgres CHECK constraint rejects direct negative balance or heldAmount > balance
+  await assert.rejects(
+    prisma.$executeRaw`UPDATE "Wallet" SET "balance" = -1 WHERE "userId" = ${user.id}`
+  );
+  await assert.rejects(
+    prisma.$executeRaw`UPDATE "Wallet" SET "heldAmount" = "balance" + 1 WHERE "userId" = ${user.id}`
   );
 });
 

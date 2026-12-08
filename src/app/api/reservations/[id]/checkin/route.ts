@@ -37,16 +37,21 @@ export async function POST(req: NextRequest, props: { params: Promise<{ id: stri
         data: { status: "CONFIRMED" },
       });
       if (claimed.count === 0) throw new Error("ALREADY_CHECKED_IN");
+      // Claim slot đang AVAILABLE -> OCCUPIED (chống chiếm trụ đang bận/bảo trì)
+      const slotClaimed = await tx.slot.updateMany({
+        where: { id: reservation.slotId, status: "AVAILABLE" },
+        data: { status: "OCCUPIED" },
+      });
+      if (slotClaimed.count === 0) throw new Error("SLOT_NOT_AVAILABLE");
       const slot = await tx.slot.findUnique({ where: { id: reservation.slotId }, select: { stationId: true } });
       if (!slot) throw new Error("SLOT_NOT_FOUND");
-      // Billing: chặn nợ + snapshot giá + giữ tiền NGAY trong cùng transaction
-      // — không bao giờ có phiên ACTIVE thiếu hold.
-      const billing = await prepareSessionBilling(tx, user.id, slot.stationId);
+      // Luôn tính tiền & giữ cọc của chủ reservation (kể cả khi ADMIN check-in hộ)
+      const ownerId = reservation.userId;
+      const billing = await prepareSessionBilling(tx, ownerId, slot.stationId);
       const session = await tx.chargingSession.create({
-        data: { userId: user.id, slotId: reservation.slotId, reservationId: reservation.id, startTime: now, status: "ACTIVE", pricingMultiplier: billing.multiplier }
+        data: { userId: ownerId, slotId: reservation.slotId, reservationId: reservation.id, startTime: now, status: "ACTIVE", pricingMultiplier: billing.multiplier }
       });
-      await placeHold(tx, user.id, session.id, billing.holdAmount);
-      await tx.slot.update({ where: { id: reservation.slotId }, data: { status: "OCCUPIED" } });
+      await placeHold(tx, ownerId, session.id, billing.holdAmount);
       return session;
     });
     return NextResponse.json({
@@ -56,6 +61,8 @@ export async function POST(req: NextRequest, props: { params: Promise<{ id: stri
   } catch (e: unknown) {
     if (e instanceof Error && e.message === "ALREADY_CHECKED_IN")
       return NextResponse.json({ error: "Đã check-in rồi" }, { status: 400 });
+    if (e instanceof Error && e.message === "SLOT_NOT_AVAILABLE")
+      return NextResponse.json({ error: "Trụ sạc hiện không khả dụng" }, { status: 409 });
     if (e instanceof BillingError && e.message === "INSUFFICIENT_BALANCE")
       return NextResponse.json({ error: "Số dư ví không đủ để bắt đầu sạc — vui lòng nạp thêm" }, { status: 402 });
     if (e instanceof BillingError && e.message === "OUTSTANDING_DEBT")
