@@ -39,9 +39,6 @@
     "node_modules",
     "mobile",
     "tests",
-    "vitest.config.ts",
-    "playwright.config.ts",
-    "e2e",
     "loadtest",
     "scripts"
   ]

@@ -1,4 +1,4 @@
-// Reset + seed DB test trước mỗi test file. Chạy qua tsx với DATABASE_URL trỏ tests/test.db.
+// Reset + seed PostgreSQL test DB trước mỗi test file (chạy qua tsx --test với DATABASE_URL).
 import { prisma } from "../src/lib/prisma";
 import { invalidateTariffCache } from "../src/lib/session";
 
