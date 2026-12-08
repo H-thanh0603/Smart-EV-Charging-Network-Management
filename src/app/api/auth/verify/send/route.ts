@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { createVerifyToken } from "@/lib/email-verify";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { parseOrThrow, safeRoute, verifySendSchema } from "@/lib/validation";
+import { isProduction } from "@/lib/env";
 
 export const POST = safeRoute(async (req: NextRequest) => {
   const limited = await checkRateLimit(`verify:${getClientIp(req)}`, 3, 60_000);
@@ -16,6 +17,6 @@ export const POST = safeRoute(async (req: NextRequest) => {
 
   const verifyUrl = await createVerifyToken(user.id, req.nextUrl.origin);
   const res: Record<string, unknown> = { success: true, message: "Link xác minh đã được gửi tới email." };
-  if (process.env.NODE_ENV !== "production") res.demoVerifyUrl = verifyUrl;
+  if (!isProduction()) res.demoVerifyUrl = verifyUrl;
   return NextResponse.json(res);
 });

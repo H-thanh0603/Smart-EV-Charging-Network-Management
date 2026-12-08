@@ -1,19 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getAuthUser } from "@/lib/auth";
+import { requireRole } from "@/lib/auth";
 
 // Hoàn tiền hóa đơn đã thanh toán về ví. Chỉ ADMIN sau khi duyệt dispute —
 // khách không được tự refund năng lượng đã tiêu thụ.
 // Mỗi hóa đơn chỉ refund 1 lần (status PAID → REFUNDED).
 export async function POST(req: NextRequest, props: { params: Promise<{ id: string }> }) {
-  const params = await props.params;
-  const u = await getAuthUser(req);
-  if (!u) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const guard = await requireRole(req, ["ADMIN"]);
+  if (!guard.ok) return guard.response;
 
+  const params = await props.params;
   const invoice = await prisma.invoice.findUnique({ where: { id: params.id } });
   if (!invoice) return NextResponse.json({ error: "Not found" }, { status: 404 });
-  if (u.role !== "ADMIN")
-    return NextResponse.json({ error: "Chỉ quản trị viên mới được duyệt hoàn tiền" }, { status: 403 });
 
   try {
     await prisma.$transaction(async (tx) => {

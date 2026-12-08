@@ -4,6 +4,7 @@ import bcrypt from "bcryptjs";
 import { parseBody, registerSchema } from "@/lib/validation";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { createVerifyToken } from "@/lib/email-verify";
+import { isProduction } from "@/lib/env";
 
 export async function POST(req: NextRequest) {
   try {
@@ -23,7 +24,7 @@ export async function POST(req: NextRequest) {
 
     const verifyUrl = await createVerifyToken(user.id, req.nextUrl.origin);
     const res: Record<string, unknown> = { id: user.id, email: user.email, name: user.name, message: "Vui lòng xác minh email để kích hoạt tài khoản." };
-    if (process.env.NODE_ENV !== "production") res.demoVerifyUrl = verifyUrl;
+    if (!isProduction()) res.demoVerifyUrl = verifyUrl;
     return NextResponse.json(res);
   } catch {
     return NextResponse.json({ error: "Lỗi server" }, { status: 500 });

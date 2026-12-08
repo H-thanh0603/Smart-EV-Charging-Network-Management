@@ -1,11 +1,24 @@
-// Sentry error tracking — chỉ khởi động khi DSN cấu hình trong env.
-// Không DSN → no-op, app chạy bình thường.
+import { getOptionalEnv, isProduction, validateEnv } from "@/lib/env";
+import { logger } from "@/lib/logger";
+
+// Server startup hook: validate environment once + init Sentry when DSN is configured.
 export async function register() {
-  if (process.env.NEXT_RUNTIME === "nodejs" && process.env.SENTRY_DSN) {
+  if (getOptionalEnv("NEXT_RUNTIME") !== "nodejs") return;
+
+  const envCheck = validateEnv();
+  if (envCheck.warnings.length > 0) {
+    logger.warn({ warnings: envCheck.warnings }, "env_validation_warnings");
+  }
+  if (!envCheck.success) {
+    logger.error({ errors: envCheck.errors }, "env_validation_failed");
+  }
+
+  const dsn = getOptionalEnv("SENTRY_DSN");
+  if (dsn) {
     const Sentry = await import("@sentry/nextjs");
     Sentry.init({
-      dsn: process.env.SENTRY_DSN,
-      tracesSampleRate: 1.0,
+      dsn,
+      tracesSampleRate: isProduction() ? 0.1 : 1.0,
     });
   }
 }

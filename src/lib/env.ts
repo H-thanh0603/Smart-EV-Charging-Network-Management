@@ -22,14 +22,15 @@ const envSchema: EnvConfig[] = [
   {
     name: "DATABASE_URL",
     required: true,
-    validate: (v) => v.startsWith("postgresql://"),
-    message: "Must be a valid PostgreSQL connection string",
+    validate: (v) => v.startsWith("postgresql://") || v.startsWith("postgres://"),
+    message: "Must be a valid PostgreSQL connection string (postgresql:// or postgres://)",
   },
 
-  // Redis
+  // Redis (optional in single-instance dev/test)
   {
     name: "REDIS_URL",
-    required: true,
+    required: false,
+    default: "redis://localhost:6379",
     validate: (v) => v.startsWith("redis://") || v.startsWith("rediss://"),
     message: "Must be a valid Redis connection string",
   },
@@ -50,23 +51,29 @@ const envSchema: EnvConfig[] = [
 
   // App
   {
-    name: "NEXT_PUBLIC_APP_URL",
-    required: true,
-    validate: (v) => v.startsWith("http://") || v.startsWith("https://"),
-    message: "Must be a valid URL",
-  },
-  {
     name: "NEXT_PUBLIC_API_URL",
-    required: true,
+    required: false,
+    default: "http://localhost:3000",
     validate: (v) => v.startsWith("http://") || v.startsWith("https://"),
     message: "Must be a valid URL",
   },
 
-  // OCPP
+  // OCPP & Cron
   {
-    name: "OCPP_SERVER_URL",
+    name: "OCPP_PORT",
     required: false,
-    default: "ws://localhost:8080",
+    default: "9220",
+    validate: (v) => /^\d+$/.test(v),
+  },
+  {
+    name: "OCPP_SECRET",
+    required: false,
+    validate: (v) => v.length >= 8,
+  },
+  {
+    name: "CRON_SECRET",
+    required: false,
+    validate: (v) => v.length >= 8,
   },
 
   // Payment (optional but validated if present)
@@ -81,9 +88,9 @@ const envSchema: EnvConfig[] = [
     validate: (v) => v.length > 0,
   },
 
-  // Redis (optional config)
+  // Observability (optional)
   {
-    name: "REDIS_PASSWORD",
+    name: "SENTRY_DSN",
     required: false,
   },
 ];

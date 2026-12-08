@@ -22,6 +22,22 @@ const eslintConfig = defineConfig([
       "@typescript-eslint/no-explicit-any": "error",
     },
   },
+  {
+    files: ["src/app/api/**/*.ts"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: "CallExpression[callee.property.name='json'][callee.object.name=/^(req|request)$/]",
+          message: "Do not call req.json() directly in API routes — use parseOrThrow(req, schema) from @/lib/validation.",
+        },
+        {
+          selector: "MemberExpression[object.object.name='process'][object.property.name='env']",
+          message: "Do not read process.env directly in API routes — use getEnv/getOptionalEnv/isProduction from @/lib/env.",
+        },
+      ],
+    },
+  },
   // Override default ignores of eslint-config-next.
   globalIgnores([
     // Default ignores of eslint-config-next:

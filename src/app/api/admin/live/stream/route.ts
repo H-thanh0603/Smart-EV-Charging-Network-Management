@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getAuthUser } from "@/lib/auth";
+import { requireRole } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -12,10 +12,8 @@ export const dynamic = "force-dynamic";
  * Events: session, chargepoint, revenue, alert, heartbeat
  */
 export async function GET(req: NextRequest) {
-  const user = await getAuthUser(req);
-  if (!user || user.role !== "ADMIN") {
-    return new Response("Unauthorized", { status: 401 });
-  }
+  const guard = await requireRole(req, ["ADMIN"]);
+  if (!guard.ok) return guard.response;
 
   const encoder = new TextEncoder();
 

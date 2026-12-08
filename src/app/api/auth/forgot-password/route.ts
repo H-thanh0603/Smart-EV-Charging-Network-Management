@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { logger } from "@/lib/logger";
 import crypto from "crypto";
 import { parseOrThrow, safeRoute, forgotPasswordSchema } from "@/lib/validation";
+import { isProduction } from "@/lib/env";
 
 export const POST = safeRoute(async (req: NextRequest) => {
   const { email } = await parseOrThrow(req, forgotPasswordSchema);
@@ -19,7 +20,7 @@ export const POST = safeRoute(async (req: NextRequest) => {
 
   // Tránh lộ token cho attacker: chỉ trả link trong dev. Production phải gửi email/SMS.
   const resetUrl = `${req.nextUrl.origin}/reset-password?token=${token}`;
-  if (process.env.NODE_ENV !== "production") {
+  if (!isProduction()) {
     logger.info({ email, resetUrl }, "[Reset] password reset link generated");
     return NextResponse.json({
       success: true,

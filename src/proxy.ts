@@ -71,6 +71,15 @@ if (typeof setInterval !== "undefined") {
   }, 300_000);
 }
 
+function timingSafeStringEqual(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) {
+    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
 // ============================================================
 // EDGE JWT VERIFIER
 // ============================================================
@@ -78,6 +87,8 @@ async function verifyEdge(token: string, secret: string) {
   try {
     const [h, p, s] = token.split(".");
     if (!h || !p || !s) return null;
+    const header = JSON.parse(atob(h.replace(/-/g, "+").replace(/_/g, "/"))) as { alg?: string };
+    if (header.alg !== "HS256") return null;
     const key = await crypto.subtle.importKey(
       "raw", new TextEncoder().encode(secret),
       { name: "HMAC", hash: "SHA-256" }, false, ["sign"]
@@ -85,7 +96,7 @@ async function verifyEdge(token: string, secret: string) {
     const sig = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(`${h}.${p}`));
     const expected = btoa(Array.from(new Uint8Array(sig), (b) => String.fromCharCode(b)).join(""))
       .replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-    if (expected !== s) return null;
+    if (!timingSafeStringEqual(expected, s)) return null;
     const payload = JSON.parse(atob(p.replace(/-/g, "+").replace(/_/g, "/")));
     if (payload.exp && payload.exp * 1000 < Date.now()) return null;
     return payload as { id: string; email: string; role: string };
@@ -145,9 +156,9 @@ const API_RATE_LIMITS: Record<string, { limit: number; windowMs: number }> = {
 const DEFAULT_API_LIMIT = { limit: 60, windowMs: 60_000 }; // 60 req/min default
 
 // ============================================================
-// MAIN MIDDLEWARE
+// MAIN PROXY (Next.js 16 convention, replaces deprecated middleware.ts)
 // ============================================================
-export async function middleware(req: NextRequest) {
+export async function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;
   const token = req.cookies.get("ev_token")?.value;
   const secret = process.env.JWT_SECRET;
@@ -158,7 +169,7 @@ export async function middleware(req: NextRequest) {
   const roleRoute = ROLE_ROUTES.find(([re]) => re.test(pathname));
   if (roleRoute) {
     if (!user) redirect = "/login";
-    else if (user.role !== roleRoute[1]) redirect = "/stations";
+    else if (user.role !== roleRoute[1] && user.role !== "ADMIN") redirect = "/stations";
   } else if (LOGIN_REQUIRED.test(pathname) && !user) {
     redirect = "/login";
   }
@@ -167,8 +178,8 @@ export async function middleware(req: NextRequest) {
 
   // --- API RATE LIMITING ---
   if (pathname.startsWith("/api/")) {
-    // Skip health check and static assets
-    if (pathname === "/api/health" || pathname === "/api/ocpp/health") {
+    // Skip health check endpoints
+    if (pathname === "/api/health" || pathname === "/api/health/ready") {
       return NextResponse.next();
     }
 

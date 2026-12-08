@@ -1,5 +1,5 @@
-import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
+import { NextResponse } from "next/server";
+import { getOptionalEnv } from "@/lib/env";
 
 export const dynamic = "force-dynamic";
 
@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
  * Liveness probe — is the process alive?
  * Used by Docker, Kubernetes, load balancers.
  */
-export async function GET(req: NextRequest) {
+export async function GET() {
   return NextResponse.json({
     status: "ok",
     timestamp: new Date().toISOString(),
@@ -17,6 +17,6 @@ export async function GET(req: NextRequest) {
       rss: Math.round(process.memoryUsage().rss / 1024 / 1024) + "MB",
       heapUsed: Math.round(process.memoryUsage().heapUsed / 1024 / 1024) + "MB",
     },
-    env: process.env.NODE_ENV || "development",
+    env: getOptionalEnv("NODE_ENV", "development"),
   });
 }

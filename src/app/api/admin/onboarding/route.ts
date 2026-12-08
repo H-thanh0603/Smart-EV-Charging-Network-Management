@@ -29,12 +29,37 @@ const onboardingCreateSchema = z.object({
 
 const onboardingUpdateSchema = z.object({
   id: z.string().min(1),
-  status: z.string().optional(),
+  status: z.enum([
+    "DRAFT",
+    "PENDING_REVIEW",
+    "UNDER_INSPECTION",
+    "CONFIGURING",
+    "TESTING",
+    "ACTIVE",
+    "REJECTED",
+    "SUSPENDED",
+    "DEACTIVATED",
+  ]),
+  name: z.string().min(1).max(200).optional(),
+  address: z.string().min(1).max(300).optional(),
+  city: z.string().min(1).max(100).optional(),
+  district: z.string().max(100).optional(),
+  lat: z.number().min(-90).max(90).optional(),
+  lng: z.number().min(-180).max(180).optional(),
+  openHours: z.string().max(100).optional(),
+  phone: z.string().max(20).optional(),
+  description: z.string().max(2000).optional(),
   notes: z.string().max(2000).optional(),
   inspectionReport: z.string().max(5000).optional(),
   slotCount: z.number().int().min(1).optional(),
   connectorTypes: z.string().max(200).optional(),
   tariffId: z.string().optional(),
+  testSessionId: z.string().optional(),
+  ownerName: z.string().max(200).optional(),
+  businessLicense: z.string().max(200).optional(),
+  safetyCert: z.string().max(200).optional(),
+  electricalCert: z.string().max(200).optional(),
+  checklistPassed: z.boolean().optional(),
 });
 
 // GET: List all onboarding stations
@@ -103,16 +128,12 @@ export const POST = safeRoute(async (req: NextRequest) => {
 });
 
 // PUT: Update onboarding status (advance workflow)
-export async function PUT(req: NextRequest) {
+export const PUT = safeRoute(async (req: NextRequest) => {
   const user_g = await requireRole(req, ["ADMIN"]);
   if (!user_g.ok) return user_g.response;
 
-  const body = await req.json();
-  const { id, status: newStatus, notes, ...rest } = body;
-
-  if (!id || !newStatus) {
-    return NextResponse.json({ error: "Missing id or status" }, { status: 400 });
-  }
+  const body = await parseOrThrow(req, onboardingUpdateSchema);
+  const { id, status: newStatus, name, address, city, district, lat, lng, openHours, phone, description } = body;
 
   const station = await prisma.station.findUnique({ where: { id } });
   if (!station) {
@@ -121,15 +142,21 @@ export async function PUT(req: NextRequest) {
 
   // Check allowed transition
   const allowed = getAllowedTransitions(station.status as OnboardingStatus);
-  if (!allowed.includes(newStatus as OnboardingStatus)) {
+  if (!allowed.includes(newStatus)) {
     return NextResponse.json(
       { error: `Không thể chuyển từ ${station.status} sang ${newStatus}`, allowed },
       { status: 400 }
     );
   }
 
-  // Validate step data
-  const validation = validateOnboardingStep(newStatus as OnboardingStatus, rest);
+  // Validate step data (whitelisted fields + existing station data)
+  const stepData: Record<string, unknown> = {
+    name: name ?? station.name,
+    address: address ?? station.address,
+    city: city ?? station.city,
+    ...body,
+  };
+  const validation = validateOnboardingStep(newStatus, stepData);
   if (!validation.valid) {
     return NextResponse.json(
       { error: "Thiếu thông tin cho bước này", missing: validation.missing },
@@ -137,14 +164,26 @@ export async function PUT(req: NextRequest) {
     );
   }
 
+  // Whitelist writable Station columns — never spread arbitrary body fields into Prisma
+  const stationUpdate: Prisma.StationUpdateInput = { status: newStatus };
+  if (name !== undefined) stationUpdate.name = name;
+  if (address !== undefined) stationUpdate.address = address;
+  if (city !== undefined) stationUpdate.city = city;
+  if (district !== undefined) stationUpdate.district = district;
+  if (lat !== undefined) stationUpdate.lat = lat;
+  if (lng !== undefined) stationUpdate.lng = lng;
+  if (openHours !== undefined) stationUpdate.openHours = openHours;
+  if (phone !== undefined) stationUpdate.phone = phone;
+  if (description !== undefined) stationUpdate.description = description;
+
   const updated = await prisma.station.update({
     where: { id },
-    data: { status: newStatus, ...rest },
+    data: stationUpdate,
   });
 
   return NextResponse.json({
     station: updated,
     transition: `${station.status} → ${newStatus}`,
-    nextStep: getNextStatus(newStatus as OnboardingStatus),
+    nextStep: getNextStatus(newStatus),
   });
-}
+});
