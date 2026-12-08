@@ -59,7 +59,7 @@ export async function GET(req: NextRequest) {
   const openTickets = await prisma.maintenanceTicket.count({
     where: {
       stationId: { in: stations.map((s) => s.id) },
-      status: { in: ["OPEN", "IN_PROGRESS", "WAITING_PARTS"] },
+      status: { in: ["OPEN", "IN_PROGRESS"] },
     },
   });
 

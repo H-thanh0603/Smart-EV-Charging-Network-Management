@@ -193,7 +193,7 @@ async function main() {
     { code: "FREE20K", name: "Tặng 20.000 ₫", description: "Áp dụng cho đơn từ 100K", type: "FIXED", value: 20000, minAmount: 100000, perUserLimit: 5, validFrom: today, validUntil: next30 },
     { code: "PEAK15", name: "Giờ cao điểm - Giảm 15%", description: "Sạc giờ cao điểm vẫn rẻ", type: "PERCENT", value: 15, minAmount: 0, maxDiscount: 100000, usageLimit: 200, perUserLimit: 2, validFrom: today, validUntil: next7 },
     { code: "PLATINUM100K", name: "Platinum - Tặng 100K", description: "Voucher exclusive hạng Platinum", type: "FIXED", value: 100000, minAmount: 200000, usageLimit: 50, perUserLimit: 1, validFrom: today, validUntil: next90 },
-  ];
+  ] as const;
   for (const v of voucherData) {
     const exists = await prisma.voucher.findUnique({ where: { code: v.code } });
     if (!exists) await prisma.voucher.create({ data: v });
@@ -302,7 +302,7 @@ async function main() {
       { stationId: stationLotte.id, title: "Đèn báo trạng thái mờ", description: "Đèn LED status của trạm sáng yếu, cần thay bóng LED 12V.", priority: "LOW", status: "OPEN", assignedToId: tech2.id },
       { stationId: stationAeon.id, title: "Vệ sinh định kỳ tháng", description: "Lau chùi cabin sạc, kiểm tra cáp, cập nhật firmware tháng 5/2026.", priority: "MEDIUM", status: "RESOLVED", assignedToId: tech2.id, resolvedAt: new Date(Date.now() - 86400000) },
       { stationId: stationLandmark.id, title: "Wifi gateway mất kết nối", description: "Trạm offline 30 phút từ 14:00. Đã reboot router. Cần monitor 24h.", priority: "HIGH", status: "RESOLVED", assignedToId: tech1.id, resolvedAt: new Date(Date.now() - 2 * 86400000) },
-    ];
+    ] as const;
     for (let i = 0; i < tickets.length; i++) {
       const exists = await prisma.maintenanceTicket.findFirst({ where: { title: tickets[i].title } });
       if (!exists) await prisma.maintenanceTicket.create({ data: { ...tickets[i], createdById: admin.id } });
@@ -340,7 +340,7 @@ async function main() {
     { user: vip, title: "⭐ Lên hạng GOLD", message: "Chúc mừng! Bạn đã đạt hạng GOLD với 2,500 điểm. Mở khoá VIP Lounge.", type: "SUCCESS", link: "/loyalty" },
     { user: driver1, title: "💰 Fleet discount", message: "Phiên sạc vừa rồi đã giảm 15% fleet Xanh SM (-3,500 ₫)", type: "SUCCESS", link: "/invoices" },
     { user: driver1, title: "🔋 Pin sắp đầy", message: "Xe 50H-11111 đang sạc tại V-GREEN Aeon Bình Tân, đã đạt 90%", type: "INFO", link: "/sessions" },
-  ];
+  ] as const;
   let notifCount = 0;
   for (const n of notifs) {
     if (!n.user) continue;
@@ -369,14 +369,14 @@ async function main() {
     { email: "tech3@evcharge.com", name: "Hoàng Văn L", phone: "0990123456", role: "TECHNICIAN", loyaltyPoints: 0, loyaltyTier: "BRONZE" },
     { email: "nguoiban@gmail.com", name: "Nguyễn Thị M (Shop)", phone: "0901112233", role: "CUSTOMER", loyaltyPoints: 450, loyaltyTier: "BRONZE" },
     { email: "giaothong@gmail.com", name: "Trần Văn N (Giao thông)", phone: "0902223344", role: "CUSTOMER", loyaltyPoints: 1800, loyaltyTier: "SILVER" },
-  ];
+  ] as const;
 
   const createdUsers: any[] = [];
   for (const u of newUsers) {
     const exists = await prisma.user.findUnique({ where: { email: u.email } }).catch(() => null);
     if (!exists) {
       const created = await prisma.user.create({
-        data: { email: u.email, password: pw, name: u.name, phone: u.phone, role: u.role, loyaltyPoints: u.loyaltyPoints, loyaltyTier: u.loyaltyTier, emailVerified: true, fleetId: u.fleetId || null, avatar: `https://api.dicebear.com/7.x/avataaars/svg?seed=${u.name.replace(/\s/g, "")}&backgroundColor=c0aede` },
+        data: { email: u.email, password: pw, name: u.name, phone: u.phone, role: u.role, loyaltyPoints: u.loyaltyPoints, loyaltyTier: u.loyaltyTier, emailVerified: true, fleetId: ("fleetId" in u ? u.fleetId : null) || null, avatar: `https://api.dicebear.com/7.x/avataaars/svg?seed=${u.name.replace(/\s/g, "")}&backgroundColor=c0aede` },
       });
       createdUsers.push(created);
     }
@@ -452,7 +452,7 @@ async function main() {
       { type: "PAYMENT", amount: -85000, note: "Thanh toán hoá đơn EV-20260820-001" },
       { type: "REFUND", amount: 25000, note: "Hoàn tiền do trạm không hoạt động" },
       { type: "PENALTY", amount: -20000, note: "Phạt no-show lịch đặt 14:00 20/08/2026" },
-    ];
+    ] as const;
     for (let i = 0; i < txns.length; i++) {
       const tx = txns[i];
       const bal = wallet.balance + tx.amount;
@@ -557,7 +557,7 @@ async function main() {
     { userId: driver3?.id, amount: 500000, status: "SUCCESS", provider: "vnpay", bankCode: "VIB", bankTranNo: "20260816334455" },
     { userId: userE?.id, amount: 200000, status: "FAILED", provider: "vnpay", bankCode: "ACB", bankTranNo: "20260819667788" },
     { userId: driver5?.id, amount: 800000, status: "SUCCESS", provider: "vnpay", bankCode: "MSB", bankTranNo: "20260813112244" },
-  ];
+  ] as const;
   let payCount = 0;
   for (const p of paymentData) {
     if (!p.userId) continue;
@@ -587,7 +587,7 @@ async function main() {
     { userId: userC?.id, type: "EARN", points: 110, reason: "Phiên sạc 35.7 kWh BYD Dolphin" },
     { userId: driver3?.id, type: "EARN", points: 85, reason: "Phiên sạc 27.6 kWh VF 5 Plus" },
     { userId: driver4?.id, type: "EARN", points: 90, reason: "Phiên sạc 24.3 kWh VF e34" },
-  ];
+  ] as const;
   let loyCount = 0;
   for (const l of loyaltyData) {
     if (!l.userId) continue;

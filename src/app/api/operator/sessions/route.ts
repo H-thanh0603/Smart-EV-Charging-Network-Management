@@ -1,4 +1,4 @@
-import type { Prisma } from "@prisma/client";
+import { SessionStatus, type Prisma } from "@prisma/client";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireRole } from "@/lib/auth";
@@ -23,8 +23,8 @@ export async function GET(req: NextRequest) {
   const where: Prisma.ChargingSessionWhereInput = {
     slot: { stationId: { in: stationIds } },
   };
-  if (status !== "ALL") {
-    where.status = status;
+  if (status !== "ALL" && status in SessionStatus) {
+    where.status = status as SessionStatus;
   }
 
   const sessions = await prisma.chargingSession.findMany({

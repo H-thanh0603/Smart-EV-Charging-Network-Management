@@ -11,7 +11,7 @@ export async function GET(_: NextRequest, { params }: { params: Promise<{ id: st
 }
 
 export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const payload_g = await requireRole(req, ['ADMIN', 'MANAGER', 'TECHNICIAN'])
+  const payload_g = await requireRole(req, ['ADMIN', 'OPERATOR', 'TECHNICIAN'])
   if (!payload_g.ok) return payload_g.response
   const payload = payload_g.user
   const { id } = await params

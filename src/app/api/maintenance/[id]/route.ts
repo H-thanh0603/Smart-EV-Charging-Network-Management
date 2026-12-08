@@ -1,3 +1,4 @@
+import type { Prisma } from "@prisma/client";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireRole } from "@/lib/auth";
@@ -22,13 +23,7 @@ export async function PUT(req: NextRequest, props: { params: Promise<{ id: strin
 
   // Field whitelist — trước đây raw body đổ thẳng vào update (mass assignment:
   // tech có thể ghi đè createdById/assignedToId/stationId…).
-  const data: {
-    status?: string;
-    priority?: string;
-    description?: string;
-    assignedToId?: string | null;
-    resolvedAt?: Date;
-  } = {};
+  const data: Prisma.MaintenanceTicketUncheckedUpdateInput = {};
   if (body.status !== undefined) data.status = body.status;
   if (body.priority !== undefined) data.priority = body.priority;
   if (body.description !== undefined) data.description = body.description;

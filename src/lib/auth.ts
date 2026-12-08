@@ -1,6 +1,7 @@
 import jwt from "jsonwebtoken";
 import crypto from "crypto";
 import { NextResponse } from "next/server";
+import type { UserRole } from "@prisma/client";
 import { prisma } from "./prisma";
 import { logger } from "./logger";
 import { redis } from "./redis";
@@ -25,12 +26,12 @@ function getRefreshSecret(): string {
   return secret;
 }
 
-export type AuthUser = { id: string; email: string; role: string };
+export type AuthUser = { id: string; email: string; role: UserRole };
 
 // ============================================================
 // ACCESS TOKEN (short-lived: 15 minutes)
 // ============================================================
-export function signAccessToken(payload: { id: string; email: string; role: string; ver: number }) {
+export function signAccessToken(payload: { id: string; email: string; role: UserRole | string; ver: number }) {
   return jwt.sign(payload, getSecret(), { expiresIn: "15m" });
 }
 
@@ -138,7 +139,7 @@ export type RoleGuardResult =
  * - Không token / token hỏng / token revoked / user đã xoá → 401 Unauthorized
  * - Đã xác thực nhưng sai role → 403 Forbidden
  */
-export async function requireRole(req: Request, roles: string[]): Promise<RoleGuardResult> {
+export async function requireRole(req: Request, roles: readonly UserRole[]): Promise<RoleGuardResult> {
   const user = await getAuthUser(req);
   if (!user) {
     return {

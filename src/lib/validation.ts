@@ -1,5 +1,12 @@
 import { z } from "zod";
 import { NextRequest, NextResponse } from "next/server";
+import {
+  UserRole,
+  SlotStatus,
+  TicketPriority,
+  TicketStatus,
+  VoucherType,
+} from "@prisma/client";
 import { logger } from "./logger";
 
 /**
@@ -100,7 +107,7 @@ export const voucherCreateSchema = z.object({
   code: z.string().trim().min(1).max(50).toUpperCase(),
   name: z.string().trim().min(1).max(200),
   description: z.string().trim().max(1000).optional(),
-  type: z.enum(["PERCENT", "FIXED"]),
+  type: z.enum(VoucherType),
   value: z.number().int().min(1, "value phải > 0").max(100_000_000),
   minAmount: z.number().int().min(0).default(0),
   maxDiscount: z.number().int().min(0).nullable().optional(),
@@ -128,15 +135,15 @@ export const slotCreateSchema = z.object({
   slotNumber: z.string().trim().min(1).max(20),
   connectorType: z.string().trim().min(1).max(20),
   powerKw: z.number().positive("Công suất phải > 0").max(1000),
-  status: z.enum(["AVAILABLE", "OCCUPIED", "MAINTENANCE", "OFFLINE"]).default("AVAILABLE"),
+  status: z.enum(SlotStatus).default(SlotStatus.AVAILABLE),
   stationId: z.string().min(1),
   qrCode: z.string().trim().max(100).optional(),
 });
 
-// Technician/MANAGER chỉ được cập nhật trạng thái vận hành — KHÔNG được đụng
+// Technician/OPERATOR chỉ được cập nhật trạng thái vận hành — KHÔNG được đụng
 // qrCode/stationId/powerKw (ảnh hưởng định danh trụ + billing).
 const slotStaffFields = {
-  status: z.enum(["AVAILABLE", "OCCUPIED", "MAINTENANCE", "OFFLINE"]),
+  status: z.enum([SlotStatus.AVAILABLE, SlotStatus.OCCUPIED, SlotStatus.MAINTENANCE, SlotStatus.OFFLINE]),
   lastError: z.string().max(500).nullable().optional(),
 };
 const slotAdminFields = {
@@ -155,13 +162,13 @@ export const maintenanceCreateSchema = z.object({
   slotId: z.string().min(1).nullable().optional(),
   title: z.string().trim().min(1).max(200),
   description: z.string().trim().min(1).max(2000),
-  priority: z.enum(["LOW", "MEDIUM", "HIGH", "CRITICAL"]).default("MEDIUM"),
+  priority: z.enum(TicketPriority).default(TicketPriority.MEDIUM),
   assignedToId: z.string().min(1).nullable().optional(),
 });
 
 export const maintenanceUpdateSchema = z.object({
-  status: z.enum(["OPEN", "IN_PROGRESS", "RESOLVED", "CLOSED"]).optional(),
-  priority: z.enum(["LOW", "MEDIUM", "HIGH", "CRITICAL"]).optional(),
+  status: z.enum(TicketStatus).optional(),
+  priority: z.enum(TicketPriority).optional(),
   description: z.string().trim().max(2000).optional(),
   assignedToId: z.string().min(1).nullable().optional(),
 });
@@ -185,7 +192,7 @@ export const adminUserCreateSchema = z.object({
   password: z.string().min(6, "Mật khẩu tối thiểu 6 ký tự").max(100),
   name: z.string().trim().min(1).max(100),
   phone: z.string().trim().max(20).optional().or(z.literal("")),
-  role: z.enum(["CUSTOMER", "DRIVER", "TECHNICIAN", "ADMIN"]).default("CUSTOMER"),
+  role: z.enum(UserRole).default(UserRole.CUSTOMER),
   fleetId: z.string().min(1).nullable().optional(),
 });
 
@@ -193,7 +200,7 @@ export const adminUserUpdateSchema = z.object({
   id: z.string().min(1),
   name: z.string().trim().min(1).max(100).optional(),
   phone: z.string().trim().max(20).optional(),
-  role: z.enum(["CUSTOMER", "DRIVER", "TECHNICIAN", "ADMIN"]).optional(),
+  role: z.enum(UserRole).optional(),
   fleetId: z.string().min(1).nullable().optional(),
   password: z.string().min(6, "Mật khẩu tối thiểu 6 ký tự").max(100).optional(),
 });

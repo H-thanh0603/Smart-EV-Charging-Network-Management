@@ -28,7 +28,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
   if (!reservation) return NextResponse.json({ error: 'Not found' }, { status: 404 })
   if (reservation.userId !== payload.id && !['ADMIN'].includes(payload.role))
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
-  if (!['RESERVED', 'PENDING', 'CONFIRMED'].includes(reservation.status))
+  if (!['PENDING', 'CONFIRMED', 'CHECKED_IN'].includes(reservation.status))
     return NextResponse.json({ error: 'Cannot cancel' }, { status: 400 })
   const updated = await prisma.reservation.update({ where: { id }, data: { status: 'CANCELLED' } })
   // CONFIRMED = đã check-in giữ slot OCCUPIED → release lại để tránh kẹt
