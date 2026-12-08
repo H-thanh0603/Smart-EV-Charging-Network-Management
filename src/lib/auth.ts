@@ -5,24 +5,24 @@ import { prisma } from "./prisma";
 import { logger } from "./logger";
 import { redis } from "./redis";
 
-const SECRET = process.env.JWT_SECRET;
-const REFRESH_SECRET = process.env.JWT_REFRESH_SECRET;
-
 // Fail fast: không cho phép fallback secret cố định (dễ bị giả mạo token).
+// Đọc lazy mỗi lần gọi để test/env override không bị lệ thuộc thứ tự import.
 function getSecret(): string {
-  if (!SECRET || SECRET.length < 16) {
+  const secret = process.env.JWT_SECRET;
+  if (!secret || secret.length < 16) {
     throw new Error(
       "JWT_SECRET chưa được cấu hình (hoặc quá ngắn). Hãy set JWT_SECRET trong .env (>= 16 ký tự)."
     );
   }
-  return SECRET;
+  return secret;
 }
 
 function getRefreshSecret(): string {
-  if (!REFRESH_SECRET || REFRESH_SECRET.length < 16) {
+  const secret = process.env.JWT_REFRESH_SECRET;
+  if (!secret || secret.length < 16) {
     throw new Error("JWT_REFRESH_SECRET chưa được cấu hình.");
   }
-  return REFRESH_SECRET;
+  return secret;
 }
 
 export type AuthUser = { id: string; email: string; role: string };

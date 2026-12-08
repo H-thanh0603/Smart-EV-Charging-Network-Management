@@ -1,18 +1,18 @@
-// Regression tests Phase A: checkin status guard + loyalty redeem claim pattern
+// Route-level regression tests Phase A: real checkin guard + parallel loyalty redeem route + reservation bounds
 import { test, describe, before } from "node:test";
-import assert from "node:assert";
-import { resetDb, seedUser, seedStation, seedSlot } from "./helpers";
+import assert from "node:assert/strict";
+import { POST as checkinPost } from "../src/app/api/reservations/[id]/checkin/route";
+import { POST as redeemPost } from "../src/app/api/loyalty/redeem/route";
+import { reservationSchema } from "../src/lib/validation";
+import { resetDb, seedUser, seedStation, seedSlot, authRequest } from "./helpers";
 import { prisma } from "../src/lib/prisma";
 
-// Import trực tiếp logic qua route handler là khó (NextRequest), nên test ở mức
-// DB-claim — chính là phần fix. Checkin guard được verify bằng logic route review.
-
-describe("Phase A regressions", () => {
+describe("Phase A route regressions", () => {
   before(async () => {
     await resetDb();
   });
 
-  test("checkin claim: reservation đã CANCELLED không claim được (updateMany count=0)", async () => {
+  test("POST /api/reservations/[id]/checkin: reservation đã CANCELLED bị từ chối 400", async () => {
     const user = await seedUser({ email: "c1@test.com" });
     const station = await seedStation();
     const slot = await seedSlot(station.id);
@@ -20,43 +20,39 @@ describe("Phase A regressions", () => {
       data: {
         userId: user.id,
         slotId: slot.id,
-        startTime: new Date(Date.now() + 10 * 60 * 1000),
-        endTime: new Date(Date.now() + 70 * 60 * 1000),
+        startTime: new Date(Date.now() + 5 * 60 * 1000),
+        endTime: new Date(Date.now() + 65 * 60 * 1000),
         status: "CANCELLED",
       },
     });
-    // Claim predicate mà route checkin giờ dùng:
-    const claimed = await prisma.reservation.updateMany({
-      where: { id: res.id, status: "PENDING" },
-      data: { status: "CONFIRMED" },
-    });
-    assert.equal(claimed.count, 0, "CANCELLED reservation phải không claim được");
+    const resp = await checkinPost(
+      authRequest(`http://localhost/api/reservations/${res.id}/checkin`, user, { method: "POST" }),
+      { params: Promise.resolve({ id: res.id }) }
+    );
+    assert.equal(resp.status, 400);
     const still = await prisma.reservation.findUnique({ where: { id: res.id } });
     assert.equal(still?.status, "CANCELLED");
   });
 
-  test("redeem claim: điểm không đủ → updateMany count=0; đủ → trừ đúng", async () => {
-    const u1 = await seedUser({ email: "r1@test.com", loyaltyPoints: 50 });
-    const claimedLow = await prisma.user.updateMany({
-      where: { id: u1.id, loyaltyPoints: { gte: 100 } },
-      data: { loyaltyPoints: { decrement: 100 } },
-    });
-    assert.equal(claimedLow.count, 0);
-    const after = await prisma.user.findUnique({ where: { id: u1.id } });
-    assert.equal(after?.loyaltyPoints, 50, "điểm không bị âm");
+  test("POST /api/loyalty/redeem: 2 request song song 200 điểm trên 250 điểm → chỉ 1 thành công, không âm", async () => {
+    const user = await seedUser({ email: "r2@test.com", loyaltyPoints: 250 });
+    const call = () =>
+      redeemPost(
+        authRequest("http://localhost/api/loyalty/redeem", user, {
+          method: "POST",
+          body: { points: 200 },
+        })
+      );
 
-    const u2 = await seedUser({ email: "r2@test.com", loyaltyPoints: 250 });
-    const claimedOk = await prisma.user.updateMany({
-      where: { id: u2.id, loyaltyPoints: { gte: 100 } },
-      data: { loyaltyPoints: { decrement: 100 } },
-    });
-    assert.equal(claimedOk.count, 1);
-    const fresh = await prisma.user.findUnique({ where: { id: u2.id } });
-    assert.equal(fresh?.loyaltyPoints, 150);
+    const [r1, r2] = await Promise.all([call(), call()]);
+    const statuses = [r1.status, r2.status].sort((a, b) => a - b);
+    assert.deepEqual(statuses, [200, 400]);
+
+    const fresh = await prisma.user.findUnique({ where: { id: user.id } });
+    assert.equal(fresh?.loyaltyPoints, 50);
   });
 
-  test("reservationSchema chặn đặt quá khứ / duration > 24h / đặt trước > 30 ngày", async () => {
-    const { reservationSchema } = await import("../src/lib/validation");
+  test("reservationSchema chặn đặt quá khứ / duration > 24h / đặt trước > 30 ngày", () => {
     const ok = reservationSchema.safeParse({
       slotId: "s1",
       startTime: new Date(Date.now() + 3600_000).toISOString(),
@@ -85,7 +81,6 @@ describe("Phase A regressions", () => {
     });
     assert.equal(tooFar.success, false);
 
-    // Squatting năm 9999 phải bị chặn
     const squat = reservationSchema.safeParse({
       slotId: "s1",
       startTime: "2020-01-01T00:00:00Z",
