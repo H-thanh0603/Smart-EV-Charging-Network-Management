@@ -1,0 +1,10 @@
+# Historical snapshots & thesis/diagram assets (keep out of agent search context)
+docs/archive/
+docs/thesis/assets/
+
+# Build & tool artifacts
+node_modules/
+.next/
+rust/*/target/
+.codegraph/
+*.tsbuildinfo
