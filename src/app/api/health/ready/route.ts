@@ -17,8 +17,8 @@ export async function GET(req: NextRequest) {
   try {
     await prisma.$queryRaw`SELECT 1`;
     checks.database = { status: "ok", latencyMs: Date.now() - dbStart };
-  } catch (e: any) {
-    checks.database = { status: "error", error: e.message };
+  } catch (e: unknown) {
+    checks.database = { status: "error", error: e instanceof Error ? e.message : String(e) };
     allHealthy = false;
   }
 

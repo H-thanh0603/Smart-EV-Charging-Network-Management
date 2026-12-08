@@ -65,7 +65,7 @@ export async function prepareSessionBilling(
     activeSessionsAtStation: activeSessions,
     totalSlotsAtStation: totalSlots,
     baseRatePerKwh: ratePerKwh,
-    isPeak: !!(tariff as any)?.isPeak,
+    isPeak: !!tariff?.isPeak,
   });
   const multiplier = +(pricing.demandMultiplier * pricing.eventMultiplier).toFixed(2);
 

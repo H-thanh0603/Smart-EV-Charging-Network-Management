@@ -7,15 +7,20 @@ const eslintConfig = defineConfig([
   ...nextTs,
   {
     rules: {
-      // Baseline hiện có dùng any rộng ở mobile/scripts; đưa về warning để CI chạy được
-      // và siết dần bằng refactor thay vì để lint pipeline hoàn toàn hỏng.
+      // UI pages still have legacy any/hook warnings; backend dirs are enforced as errors below.
       "@typescript-eslint/no-explicit-any": "warn",
       "@typescript-eslint/no-require-imports": "warn",
       "react-hooks/immutability": "warn",
       "react-hooks/set-state-in-effect": "warn",
       "react-hooks/purity": "warn",
-      "react/no-unescaped-entities": "warn"
-    }
+      "react/no-unescaped-entities": "warn",
+    },
+  },
+  {
+    files: ["src/lib/**/*.ts", "src/app/api/**/*.ts", "src/ocpp/**/*.ts"],
+    rules: {
+      "@typescript-eslint/no-explicit-any": "error",
+    },
   },
   // Override default ignores of eslint-config-next.
   globalIgnores([
@@ -24,6 +29,9 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    "mobile/**",
+    "rust/**",
+    "docs/**",
   ]),
 ]);
 

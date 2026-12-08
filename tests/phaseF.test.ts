@@ -37,7 +37,7 @@ describe("Phase F: request validation + safeRoute", () => {
     const route = safeRoute(async () => {
       throw new ApiError("bad input", 400, "X");
     });
-    const res = await route(new NextRequest("http://localhost"), {});
+    const res = await route(new NextRequest("http://localhost"));
     assert.equal(res.status, 400);
     const body = await res.json();
     assert.equal(body.code, "X");
@@ -48,7 +48,7 @@ describe("Phase F: request validation + safeRoute", () => {
     const route = safeRoute(async () => {
       throw new Error("secret DB detail");
     });
-    const res = await route(new NextRequest("http://localhost"), {});
+    const res = await route(new NextRequest("http://localhost"));
     assert.equal(res.status, 500);
     const body = await res.json();
     assert.equal(body.error, "Lỗi máy chủ nội bộ");
@@ -57,7 +57,7 @@ describe("Phase F: request validation + safeRoute", () => {
 
   test("safeRoute: handler thành công được passthrough", async () => {
     const route = safeRoute(async () => NextResponse.json({ ok: true }));
-    const res = await route(new NextRequest("http://localhost"), {});
+    const res = await route(new NextRequest("http://localhost"));
     assert.equal(res.status, 200);
     const body = await res.json();
     assert.equal(body.ok, true);

@@ -34,7 +34,7 @@ function replaceBufferState(next: BufferedMessage[]): void {
  * Buffer message khi charge point gửi nhưng CSMS chưa xử lý được.
  * Nếu buffer đầy, flush eldest.
  */
-export function bufferMessage(chargePointId: string, action: string, payload: any): void {
+export function bufferMessage(chargePointId: string, action: string, payload: unknown): void {
   const result = appendBufferedMessage(buffer, {
     chargePointId,
     action,
@@ -96,8 +96,8 @@ export async function persistBuffer(): Promise<number> {
       },
     });
     return buffer.length;
-  } catch (e: any) {
-    logger.error({ err: e.message }, "Failed to persist OCPP buffer");
+  } catch (e: unknown) {
+    logger.error({ err: e instanceof Error ? e.message : String(e) }, "Failed to persist OCPP buffer");
     return 0;
   }
 }

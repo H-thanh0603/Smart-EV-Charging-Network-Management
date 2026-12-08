@@ -53,15 +53,17 @@ export async function POST(req: NextRequest) {
       });
     });
     return NextResponse.json(reservation);
-  } catch (e: any) {
-    if (e?.message === "SLOT_CONFLICT")
+  } catch (e: unknown) {
+    const obj = typeof e === "object" && e !== null ? (e as { code?: unknown; meta?: { message?: unknown }; message?: unknown }) : null;
+    const msg = e instanceof Error ? e.message : String(obj?.message ?? "");
+    if (msg === "SLOT_CONFLICT")
       return NextResponse.json({ error: "Slot đã được đặt trong khung giờ này" }, { status: 409 });
     // Safety-net tầng DB: exclusion constraint reservation_no_overlap bắt race
     // mà findFirst phía trên không chặn nổi (2 request song song)
     if (
-      e?.code === "23P01" ||
-      /exclusion constraint/i.test(String(e?.message)) ||
-      /reservation_no_overlap/.test(String(e?.meta?.message ?? ""))
+      obj?.code === "23P01" ||
+      /exclusion constraint/i.test(msg) ||
+      /reservation_no_overlap/.test(String(obj?.meta?.message ?? ""))
     ) {
       return NextResponse.json({ error: "Slot đã được đặt trong khung giờ này" }, { status: 409 });
     }

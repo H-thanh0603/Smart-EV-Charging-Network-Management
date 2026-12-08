@@ -1,3 +1,4 @@
+import type { Prisma } from "@prisma/client";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireRole } from "@/lib/auth";
@@ -27,7 +28,7 @@ async function buildReport(period: string, stationId: string | null) {
   else if (period === "week") start.setDate(now.getDate() - 7);
   else start.setMonth(now.getMonth() - 1);
 
-  const where: any = { status: "PAID", paidAt: { gte: start } };
+  const where: Prisma.InvoiceWhereInput = { status: "PAID", paidAt: { gte: start } };
   if (stationId) {
     where.session = { slot: { stationId } };
   }

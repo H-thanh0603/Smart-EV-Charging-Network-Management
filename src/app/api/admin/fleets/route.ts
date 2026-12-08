@@ -42,8 +42,10 @@ export const POST = safeRoute(async (req: NextRequest) => {
     });
     await audit({ actorId: user.id, role: user.role, action: "CREATE", entity: "Fleet", entityId: fleet.id, detail: fleet.code, ip: getClientIp(req) });
     return NextResponse.json(fleet);
-  } catch (e: any) {
-    if (e?.code === "P2002") throw new ApiError("Mã fleet đã tồn tại", 409, "UNIQUE");
+  } catch (e: unknown) {
+    if (typeof e === "object" && e !== null && "code" in e && (e as { code?: unknown }).code === "P2002") {
+      throw new ApiError("Mã fleet đã tồn tại", 409, "UNIQUE");
+    }
     throw e;
   }
 });

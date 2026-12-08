@@ -1,4 +1,4 @@
-import { Queue, Worker } from "bullmq";
+import { Queue, Worker, type ConnectionOptions } from "bullmq";
 import { redis } from "./redis";
 import { prisma } from "./prisma";
 import crypto from "crypto";
@@ -17,7 +17,7 @@ type Job = {
 };
 
 export const webhookQueue = new Queue<Job>("webhooks", {
-  connection: redis as any,
+  connection: redis as unknown as ConnectionOptions,
   defaultJobOptions: { attempts: 5, backoff: { type: "exponential", delay: 5000 } },
 });
 
@@ -49,7 +49,7 @@ function startWorker() {
       if (!res.ok) throw new Error(`HTTP ${res.status}`); // retry khi 5xx
     },
     {
-      connection: redis as any,
+      connection: redis as unknown as ConnectionOptions,
       concurrency: 5,
       removeOnComplete: { count: 1000 },
       removeOnFail: { count: 1000 },

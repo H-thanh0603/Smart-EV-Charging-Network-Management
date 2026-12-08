@@ -56,10 +56,11 @@ export async function GET(req: NextRequest) {
             // heartbeat giữ kết nối sống (comment line, không phải event)
             if (!closed) controller.enqueue(encoder.encode(`: ping\n\n`));
           }
-        } catch (e: any) {
+        } catch (e: unknown) {
           // Báo lỗi cho client thay vì giữ trạng thái "connected" sai lệch
           if (!closed) {
-            controller.enqueue(encoder.encode(`event: error\ndata: ${JSON.stringify({ message: e?.message || "live error" })}\n\n`));
+            const msg = e instanceof Error ? e.message : "live error";
+            controller.enqueue(encoder.encode(`event: error\ndata: ${JSON.stringify({ message: msg })}\n\n`));
           }
         }
       };

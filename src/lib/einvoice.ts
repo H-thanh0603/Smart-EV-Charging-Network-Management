@@ -2,7 +2,7 @@
 // Production phải qua nhà cung cấp T-Van (MISA/VNPT/Viettel) để ký số + lấy mã cơ quan thuế.
 import { prisma } from "./prisma";
 
-function esc(s: any) {
+function esc(s: unknown) {
   return String(s ?? "")
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")

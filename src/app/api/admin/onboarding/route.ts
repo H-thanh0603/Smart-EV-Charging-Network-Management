@@ -1,3 +1,4 @@
+import type { Prisma } from "@prisma/client";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireRole } from "@/lib/auth";
@@ -46,7 +47,7 @@ export async function GET(req: NextRequest) {
 
   // Onboarding data is stored in station.status field
   // Stations with status != "ACTIVE" are in onboarding process
-  const where: any = {};
+  const where: Prisma.StationWhereInput = {};
   if (status) {
     where.status = status;
   } else {

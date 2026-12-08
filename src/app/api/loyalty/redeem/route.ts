@@ -10,7 +10,7 @@ export const POST = safeRoute(async (req: NextRequest) => {
 
   const { points } = await parseOrThrow(req, redeemSchema);
 
-  const result = await prisma.$transaction(async (tx: any) => {
+  const result = await prisma.$transaction(async (tx) => {
     // Claim 1 lần bằng conditional decrement: 2 request song song không thể cùng trừ
     // (read-then-write thường bị race trên Postgres READ COMMITTED → điểm âm, double-spend)
     const claimed = await tx.user.updateMany({

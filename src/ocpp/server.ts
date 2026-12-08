@@ -46,15 +46,15 @@ function tlsOptions() {
   };
 }
 
-type OcppCall = [2, string, string, any];
+type OcppCall = [2, string, string, Record<string, unknown> | undefined];
 
 const manager = new ConnectionManager();
 
-function log(cpId: string, ...args: any[]) {
+function log(cpId: string, ...args: unknown[]) {
   logger.info({ cp: cpId, msg: args.map(String).join(" ") });
 }
 
-function sendResult(ws: WebSocket, uniqueId: string, payload: any) {
+function sendResult(ws: WebSocket, uniqueId: string, payload: Record<string, unknown>) {
   if (ws.readyState === WebSocket.OPEN) {
     ws.send(JSON.stringify([3, uniqueId, payload]));
   }
@@ -128,9 +128,10 @@ async function main() {
 
       try {
         await handleOcppCall(ws, entry, action, payload, uniqueId, sendResult, sendError, log);
-      } catch (e: any) {
-        log(cpId, `Error handling ${action}: ${e?.message}`);
-        sendError(ws, uniqueId, "InternalError", e?.message || "error");
+      } catch (e: unknown) {
+        const msg = e instanceof Error ? e.message : String(e);
+        log(cpId, `Error handling ${action}: ${msg}`);
+        sendError(ws, uniqueId, "InternalError", msg || "error");
       }
     });
 

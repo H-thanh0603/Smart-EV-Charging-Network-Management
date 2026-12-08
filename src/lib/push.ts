@@ -6,7 +6,13 @@ import { logger } from "./logger";
 export const VAPID_PUBLIC = process.env.NEXT_PUBLIC_VAPID_PUBLIC || "";
 export const VAPID_SUBJECT = process.env.VAPID_SUBJECT || "mailto:admin@evcharge.com";
 
-export async function sendPush(subscription: any, payload: any) {
+export interface PushSubscriptionInput {
+  endpoint: string;
+  p256dh: string;
+  auth: string;
+}
+
+export async function sendPush(subscription: PushSubscriptionInput, payload: Record<string, unknown>) {
   try {
     const privateKey = process.env.VAPID_PRIVATE;
     if (!privateKey) throw new Error("VAPID_PRIVATE chưa cấu hình trong .env");
@@ -17,8 +23,8 @@ export async function sendPush(subscription: any, payload: any) {
       JSON.stringify(payload)
     );
     return true;
-  } catch (e: any) {
-    logger.error({ err: e?.message }, "push send failed");
+  } catch (e: unknown) {
+    logger.error({ err: e instanceof Error ? e.message : String(e) }, "push send failed");
     return false;
   }
 }

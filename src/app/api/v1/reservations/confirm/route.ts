@@ -64,9 +64,10 @@ export const POST = safeRoute(async (req: NextRequest) => {
       return r;
     });
     return NextResponse.json({ ...reservation, intentId: intent.id }, { status: 201 });
-  } catch (e: any) {
+  } catch (e: unknown) {
     if (e instanceof ApiError) throw e;
-    if (e?.code === "23P01" || /reservation_no_overlap/.test(String(e?.meta?.message ?? e?.message ?? "")))
+    const obj = typeof e === "object" && e !== null ? (e as { code?: unknown; meta?: { message?: unknown }; message?: unknown }) : null;
+    if (obj?.code === "23P01" || /reservation_no_overlap/.test(String(obj?.meta?.message ?? obj?.message ?? "")))
       throw new ApiError("Slot đã được đặt trong khung giờ này", 409, "SLOT_CONFLICT");
     throw e;
   }

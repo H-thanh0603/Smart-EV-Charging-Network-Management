@@ -20,7 +20,7 @@ export async function GET(req: NextRequest) {
   }
 
   if (result.status === "success") {
-    const failed = await prisma.$transaction(async (tx: any) => {
+    const failed = await prisma.$transaction(async (tx) => {
       // M10: claim 1 lần chống double-credit với /return
       const claimed = await tx.payment.updateMany({
         where: { id: payment.id, status: "PENDING" },

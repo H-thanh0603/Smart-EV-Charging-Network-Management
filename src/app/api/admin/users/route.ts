@@ -1,3 +1,4 @@
+import type { Prisma } from "@prisma/client";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireRole } from "@/lib/auth";
@@ -48,7 +49,7 @@ export async function PUT(req: NextRequest) {
   if (!parsed.ok) return parsed.response;
   const { id, name, phone, role, fleetId, password } = parsed.data;
 
-  const data: any = {};
+  const data: Prisma.UserUncheckedUpdateInput = {};
   if (name !== undefined) data.name = name;
   if (phone !== undefined) data.phone = phone;
   if (role !== undefined) data.role = role;

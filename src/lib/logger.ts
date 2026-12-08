@@ -54,27 +54,27 @@ class Logger {
   }
 
   // Support Pino-style: info(obj, msg), info(msg), info(msg, obj), info(err, msg)
-  debug(...args: any[]) {
+  debug(...args: unknown[]) {
     this.emit("debug", args);
   }
 
-  info(...args: any[]) {
+  info(...args: unknown[]) {
     this.emit("info", args);
   }
 
-  warn(...args: any[]) {
+  warn(...args: unknown[]) {
     this.emit("warn", args);
   }
 
-  error(...args: any[]) {
+  error(...args: unknown[]) {
     this.emit("error", args);
   }
 
-  fatal(...args: any[]) {
+  fatal(...args: unknown[]) {
     this.emit("fatal", args);
   }
 
-  private emit(level: LogLevel, args: any[]) {
+  private emit(level: LogLevel, args: unknown[]) {
     if (!this.shouldLog(level)) return;
 
     let message = "";
@@ -91,7 +91,7 @@ class Logger {
         message = arg.message;
         data = { error: arg.message, stack: arg.stack };
       } else if (typeof arg === "object" && arg !== null) {
-        data = arg;
+        data = arg as Record<string, unknown>;
       } else {
         message = String(arg);
       }
@@ -100,16 +100,16 @@ class Logger {
       const [first, second] = args;
       if (first instanceof Error) {
         message = typeof second === "string" ? second : first.message;
-        data = { error: first.message, stack: first.stack, ...(typeof second === "object" ? second : {}) };
+        data = { error: first.message, stack: first.stack, ...(typeof second === "object" && second !== null ? (second as Record<string, unknown>) : {}) };
       } else if (typeof first === "string") {
         message = first;
         if (typeof second === "string") {
           message = `${first} ${second}`;
         } else if (typeof second === "object" && second !== null) {
-          data = second;
+          data = second as Record<string, unknown>;
         }
       } else if (typeof first === "object" && first !== null) {
-        data = first;
+        data = first as Record<string, unknown>;
         message = typeof second === "string" ? second : "";
       }
     } else {

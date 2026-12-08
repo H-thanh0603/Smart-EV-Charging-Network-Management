@@ -17,7 +17,7 @@ if (__rustAnything_ocpp_buffer_rs) { appendBufferedMessage = __rustAnything_ocpp
 export interface BufferedMessage {
   chargePointId: string;
   action: string;
-  payload: any;
+  payload: unknown;
   timestamp: Date;
   retries: number;
 }
@@ -25,7 +25,7 @@ export interface BufferedMessage {
 export interface BufferedMessageInput {
   chargePointId: string;
   action: string;
-  payload: any;
+  payload: unknown;
   timestamp: Date;
 }
 

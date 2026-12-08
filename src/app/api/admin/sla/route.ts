@@ -1,3 +1,4 @@
+import type { Prisma } from "@prisma/client";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireRole } from "@/lib/auth";
@@ -19,7 +20,7 @@ export async function GET(req: NextRequest) {
   const stationId = searchParams.get("stationId");
 
   // Get stations
-  const where: any = {};
+  const where: Prisma.StationWhereInput = {};
   if (stationId) where.id = stationId;
 
   const stations = await prisma.station.findMany({

@@ -126,16 +126,17 @@ export async function POST(req: NextRequest, props: { params: Promise<{ id: stri
         });
       }
     });
-  } catch (e: any) {
-    if (e?.message === "ALREADY_PAID")
+  } catch (e: unknown) {
+    const msg = e instanceof Error ? e.message : String(e);
+    if (msg === "ALREADY_PAID")
       return NextResponse.json({ error: "Đã thanh toán" }, { status: 400 });
-    if (e?.message === "INSUFFICIENT_POINTS")
+    if (msg === "INSUFFICIENT_POINTS")
       return NextResponse.json({ error: "Không đủ điểm để quy đổi" }, { status: 400 });
-    if (e?.message === "VOUCHER_LIMIT")
+    if (msg === "VOUCHER_LIMIT")
       return NextResponse.json({ error: "Mã đã hết lượt sử dụng" }, { status: 400 });
-    if (e?.message === "VOUCHER_USER_LIMIT")
+    if (msg === "VOUCHER_USER_LIMIT")
       return NextResponse.json({ error: "Bạn đã đạt giới hạn sử dụng mã này" }, { status: 400 });
-    if (e?.message === "INSUFFICIENT_BALANCE")
+    if (msg === "INSUFFICIENT_BALANCE")
       return NextResponse.json({ error: "Số dư ví không đủ" }, { status: 400 });
     return NextResponse.json({ error: "Lỗi thanh toán" }, { status: 500 });
   }

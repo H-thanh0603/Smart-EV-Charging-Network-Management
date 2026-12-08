@@ -5,9 +5,7 @@
  * Run: npx tsx scripts/analyze-performance.ts
  */
 
-import { PrismaClient } from "@prisma/client";
-
-const prisma = new PrismaClient();
+import { prisma } from "../src/lib/prisma";
 
 interface QueryAnalysis {
   query: string;
@@ -92,7 +90,7 @@ async function main() {
   analyses.push(
     await analyzeQuery("Find driver's sessions", () =>
       prisma.chargingSession.findMany({
-        where: { driverId: "some-driver-id" },
+        where: { userId: "some-driver-id" },
         orderBy: { startTime: "desc" },
         take: 20,
       })
@@ -112,7 +110,7 @@ async function main() {
     await analyzeQuery("Sessions by station + status", () =>
       prisma.chargingSession.findMany({
         where: {
-          stationId: "some-station-id",
+          slot: { stationId: "some-station-id" },
           status: "COMPLETED",
         },
         take: 50,
@@ -136,9 +134,9 @@ async function main() {
 
   // 4. Payment queries
   analyses.push(
-    await analyzeQuery("Payments by session", () =>
+    await analyzeQuery("Payments by user", () =>
       prisma.payment.findMany({
-        where: { sessionId: "some-session-id" },
+        where: { userId: "some-user-id" },
         take: 1,
       })
     )
@@ -147,7 +145,7 @@ async function main() {
   analyses.push(
     await analyzeQuery("Payments by status", () =>
       prisma.payment.findMany({
-        where: { status: "COMPLETED" },
+        where: { status: "SUCCESS" },
         take: 100,
       })
     )
@@ -157,7 +155,7 @@ async function main() {
   analyses.push(
     await analyzeQuery("Wallet transactions", () =>
       prisma.walletTransaction.findMany({
-        where: { walletId: "some-wallet-id" },
+        where: { userId: "some-user-id" },
         orderBy: { createdAt: "desc" },
         take: 20,
       })
@@ -170,7 +168,7 @@ async function main() {
       prisma.notification.findMany({
         where: {
           userId: "some-user-id",
-          isRead: false,
+          read: false,
         },
         orderBy: { createdAt: "desc" },
         take: 50,
@@ -191,14 +189,17 @@ async function main() {
 
   // 8. Complex joins
   analyses.push(
-    await analyzeQuery("Station with chargers + sessions", () =>
+    await analyzeQuery("Station with slots + sessions", () =>
       prisma.station.findMany({
         where: { id: "some-station-id" },
         include: {
-          chargers: true,
-          sessions: {
-            where: { status: "ACTIVE" },
-            take: 10,
+          slots: {
+            include: {
+              sessions: {
+                where: { status: "ACTIVE" },
+                take: 10,
+              },
+            },
           },
         },
         take: 1,

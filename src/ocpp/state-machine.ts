@@ -1,7 +1,8 @@
 // >>> rust-anything: ocpp-state-rs is on. `rust-anything disable ../../rust/ocpp-state-rs` removes this block.
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment -- generated rust-anything bridge
 // @ts-ignore
 const __rustAnything_ocpp_state_rs = ((p) => p && p.env.RUST_ANYTHING_MODE !== 'old' && p.env.RUST_ANYTHING_UNIT_OCPP_STATE !== 'original' && (() => { try { const m = p.getBuiltinModule('node:module'); const at = p.getBuiltinModule('node:path').join(import.meta.dirname, "../../rust/ocpp-state-rs/index.cjs"); return m.createRequire(at)(at) } catch (e) { if (p.env.RUST_ANYTHING_MODE === 'new') throw e } })())(globalThis.process)
-// @ts-ignore
+// @ts-expect-error -- rust-anything native interop assignment
 if (__rustAnything_ocpp_state_rs) { mapOcppStatus = __rustAnything_ocpp_state_rs.mapOcppStatus; validateTransition = __rustAnything_ocpp_state_rs.validateTransition; createChargePointState = __rustAnything_ocpp_state_rs.createChargePointState; isChargePointStale = __rustAnything_ocpp_state_rs.isChargePointStale; getConnectorSessionDuration = __rustAnything_ocpp_state_rs.getConnectorSessionDuration }
 // <<< rust-anything: ocpp-state-rs
 /**

@@ -1,3 +1,4 @@
+import type { Prisma } from "@prisma/client";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireRole } from "@/lib/auth";
@@ -41,7 +42,7 @@ export async function GET(req: NextRequest) {
   const category = searchParams.get("category");
 
   // Store disputes in AuditLog with action="DISPUTE"
-  const where: any = { action: "DISPUTE" };
+  const where: Prisma.AuditLogWhereInput = { action: "DISPUTE" };
   if (user_g.user.role !== "ADMIN") {
     where.actorId = user_g.user.id;
   }
@@ -52,19 +53,46 @@ export async function GET(req: NextRequest) {
     take: 100,
   });
 
+  type DisputeDetail = {
+    sessionId?: string;
+    invoiceId?: string;
+    category: DisputeCategory;
+    description?: string;
+    status?: DisputeStatus;
+    resolution?: string;
+    amount?: number;
+    refundAmount?: number;
+    compensationPoints?: number;
+  };
+
+  type DisputeRecord = {
+    id: string;
+    userId: string;
+    sessionId?: string;
+    invoiceId?: string;
+    category: DisputeCategory;
+    description: string;
+    status: DisputeStatus;
+    resolution?: string;
+    refundAmount?: number;
+    compensationPoints?: number;
+    createdAt: Date;
+    updatedAt: Date;
+  };
+
   // Parse dispute data from detail field
   const disputes = logs
-    .map((log) => {
+    .map((log): DisputeRecord | null => {
       try {
-        const data = JSON.parse(log.detail || "{}");
+        const data = JSON.parse(log.detail || "{}") as Partial<DisputeDetail>;
         return {
-          id: log.entityId,
-          userId: log.actorId,
+          id: log.entityId || log.id,
+          userId: log.actorId || "",
           sessionId: data.sessionId,
           invoiceId: data.invoiceId,
-          category: data.category,
-          description: data.description,
-          status: data.status || "OPEN",
+          category: (data.category || "OTHER") as DisputeCategory,
+          description: data.description || "",
+          status: (data.status || "OPEN") as DisputeStatus,
           resolution: data.resolution,
           refundAmount: data.refundAmount,
           compensationPoints: data.compensationPoints,
@@ -75,21 +103,21 @@ export async function GET(req: NextRequest) {
         return null;
       }
     })
-    .filter(Boolean);
+    .filter((d): d is DisputeRecord => d !== null);
 
   // Filter by status/category if provided
   let filtered = disputes;
-  if (status) filtered = filtered.filter((d: any) => d.status === status);
-  if (category) filtered = filtered.filter((d: any) => d.category === category);
+  if (status) filtered = filtered.filter((d) => d.status === status);
+  if (category) filtered = filtered.filter((d) => d.category === category);
 
   // Add SLA info
-  const withSLA = filtered.map((d: any) => {
+  const withSLA = filtered.map((d) => {
     const violation = checkSLAViolation({
       ...d,
       createdAt: new Date(d.createdAt),
       updatedAt: new Date(d.updatedAt),
     });
-    const sla = getDisputeSLA(d.category as DisputeCategory);
+    const sla = getDisputeSLA(d.category);
     return { ...d, sla, violation };
   });
 
@@ -149,9 +177,9 @@ export const PUT = safeRoute(async (req: NextRequest) => {
     return NextResponse.json({ error: "Dispute not found" }, { status: 404 });
   }
 
-  let data: any;
+  let data: Record<string, unknown>;
   try {
-    data = JSON.parse(log.detail || "{}");
+    data = JSON.parse(log.detail || "{}") as Record<string, unknown>;
   } catch {
     return NextResponse.json({ error: "Dữ liệu khiếu nại hỏng" }, { status: 500 });
   }
@@ -171,7 +199,7 @@ export const PUT = safeRoute(async (req: NextRequest) => {
   if (newStatus === "REFUNDED" && !finalRefund) {
     const refund = calculateRefund(
       data.category as DisputeCategory,
-      data.amount || 0
+      Number(data.amount || 0)
     );
     finalRefund = refund.refundAmount;
   }
@@ -194,9 +222,9 @@ export const PUT = safeRoute(async (req: NextRequest) => {
   await prisma.$transaction(async (tx) => {
     // Re-read trong tx — 2 admin duyệt song song chỉ 1 payout được (chống double refund)
     const fresh = await tx.auditLog.findUnique({ where: { id: log.id } });
-    let freshData: any;
+    let freshData: Record<string, unknown>;
     try {
-      freshData = JSON.parse(fresh?.detail || "{}");
+      freshData = JSON.parse(fresh?.detail || "{}") as Record<string, unknown>;
     } catch {
       throw new ApiError("Dữ liệu khiếu nại hỏng", 500, "DISPUTE_CORRUPT");
     }

@@ -25,7 +25,7 @@ export async function GET(req: NextRequest) {
   }
 
   if (result.status === "success") {
-    const credited = await prisma.$transaction(async (tx: any) => {
+    const credited = await prisma.$transaction(async (tx) => {
       // M10: claim 1 lần — chỉ PENDING → SUCCESS; IPN/return chạy song song chỉ 1 cộng tiền
       const claimed = await tx.payment.updateMany({
         where: { id: payment.id, status: "PENDING" },

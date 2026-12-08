@@ -22,7 +22,7 @@ export async function GET(req: NextRequest) {
   const stream = new ReadableStream({
     start(controller) {
       // Send initial state
-      const send = (event: string, data: any) => {
+      const send = (event: string, data: unknown) => {
         try {
           controller.enqueue(encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`));
         } catch { /* client disconnected */ }
@@ -125,8 +125,8 @@ export async function GET(req: NextRequest) {
               createdAt: a.createdAt,
             })),
           });
-        } catch (e: any) {
-          send("error", { message: e.message });
+        } catch (e: unknown) {
+          send("error", { message: e instanceof Error ? e.message : String(e) });
         }
       };
 

@@ -72,7 +72,7 @@ export const ONBOARDING_STEPS: OnboardingStep[] = [
  */
 export function validateOnboardingStep(
   status: OnboardingStatus,
-  data: Record<string, any>
+  data: Record<string, unknown>
 ): { valid: boolean; missing: string[] } {
   const step = ONBOARDING_STEPS.find((s) => s.status === status);
   if (!step) return { valid: false, missing: ["Unknown status"] };

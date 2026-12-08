@@ -75,8 +75,8 @@ export async function POST(req: NextRequest) {
     });
 
     return setAuthCookies(res, accessToken, refreshToken);
-  } catch (e: any) {
-    log.error("Login error", { error: e.message });
+  } catch (e: unknown) {
+    log.error("Login error", { error: e instanceof Error ? e.message : String(e) });
     return NextResponse.json({ error: "Lỗi server" }, { status: 500 });
   }
 }

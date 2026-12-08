@@ -71,10 +71,12 @@ export async function POST(req: NextRequest) {
             data: { userId: user.id, slotId, startTime: resStart, endTime: resEnd, status: "PENDING", recurringId: recurring.id }
           });
           created.push(resStart.toISOString());
-        } catch (e: any) {
+        } catch (e: unknown) {
           // Exclusion constraint reservation_no_overlap bắt race khi ai đó vừa đặt
           // mất khung giờ giữa lúc check và create → bỏ qua ngày này
-          if (!(e?.code === "23P01" || /exclusion constraint/i.test(String(e?.message)))) throw e;
+          const code = typeof e === "object" && e !== null && "code" in e ? (e as { code?: unknown }).code : undefined;
+          const msg = e instanceof Error ? e.message : String(e);
+          if (!(code === "23P01" || /exclusion constraint/i.test(msg))) throw e;
         }
       }
     }

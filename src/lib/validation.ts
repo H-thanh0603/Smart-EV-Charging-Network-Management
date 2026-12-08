@@ -297,16 +297,39 @@ export async function parseOrThrow<T extends z.ZodType>(
  * 500 JSON + log error (không lộ chi tiết). Thay thế try/catch rải rác, thống
  * nhất response lỗi trên mọi route và có observability qua logger.
  */
-type RouteHandler = (
-  req: NextRequest,
-  ctx: any
-) => Promise<NextResponse> | NextResponse;
+export function getErrorMessage(e: unknown): string {
+  if (e instanceof Error) return e.message;
+  if (typeof e === "object" && e !== null && "message" in e) {
+    return String((e as { message?: unknown }).message ?? "");
+  }
+  return String(e);
+}
 
-export function safeRoute(handler: RouteHandler): RouteHandler {
-  return async (req, ctx) => {
+export function getErrorCode(e: unknown): string | undefined {
+  if (typeof e === "object" && e !== null && "code" in e) {
+    const code = (e as { code?: unknown }).code;
+    return typeof code === "string" ? code : undefined;
+  }
+  return undefined;
+}
+
+type RouteContext<P extends Record<string, string> = Record<string, string>> = {
+  params: Promise<P>;
+};
+
+export function safeRoute(
+  handler: (req: NextRequest) => Promise<NextResponse> | NextResponse
+): (req: NextRequest) => Promise<NextResponse>;
+export function safeRoute<P extends Record<string, string>>(
+  handler: (req: NextRequest, ctx: RouteContext<P>) => Promise<NextResponse> | NextResponse
+): (req: NextRequest, ctx: RouteContext<P>) => Promise<NextResponse>;
+export function safeRoute<P extends Record<string, string>>(
+  handler: (req: NextRequest, ctx: RouteContext<P>) => Promise<NextResponse> | NextResponse
+) {
+  return async (req: NextRequest, ctx: RouteContext<P>) => {
     try {
       return await handler(req, ctx);
-    } catch (e: any) {
+    } catch (e: unknown) {
       if (e instanceof ApiError) {
         logger.warn(
           { status: e.status, code: e.code, path: req.nextUrl?.pathname, message: e.message },
@@ -314,8 +337,9 @@ export function safeRoute(handler: RouteHandler): RouteHandler {
         );
         return NextResponse.json({ error: e.message, code: e.code }, { status: e.status });
       }
+      const err = e instanceof Error ? e : null;
       logger.error(
-        { err: e?.message || String(e), stack: e?.stack, path: req.nextUrl?.pathname },
+        { err: err?.message || String(e), stack: err?.stack, path: req.nextUrl?.pathname },
         "api_unhandled_error"
       );
       return NextResponse.json({ error: "Lỗi máy chủ nội bộ" }, { status: 500 });

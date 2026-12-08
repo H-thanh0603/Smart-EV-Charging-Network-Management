@@ -23,9 +23,18 @@ import { ConnectionEntry } from "./connection-manager";
 import { mapOcppStatus, validateTransition } from "./state-machine";
 import { logger } from "../lib/logger";
 
-type SendFn = (ws: WebSocket, uniqueId: string, payload: any) => void;
+export type OcppPayload = Record<string, unknown> | null | undefined;
+type SendFn = (ws: WebSocket, uniqueId: string, payload: Record<string, unknown>) => void;
 type SendErrorFn = (ws: WebSocket, uniqueId: string, code: string, desc: string) => void;
-type LogFn = (cpId: string, ...args: any[]) => void;
+type LogFn = (cpId: string, ...args: unknown[]) => void;
+
+function errMsg(e: unknown): string {
+  return e instanceof Error ? e.message : String(e);
+}
+
+function optStr(v: unknown): string | undefined {
+  return typeof v === "string" ? v : undefined;
+}
 
 // transactionId (int) -> info (persisted to DB in StartTransaction)
 const transactions = new Map<number, { sessionId: string; slotId: string; meterStart: number; connectorId: number }>();
@@ -48,7 +57,7 @@ export async function handleOcppCall(
   ws: WebSocket,
   entry: ConnectionEntry,
   action: string,
-  payload: any,
+  payload: OcppPayload,
   uniqueId: string,
   sendResult: SendFn,
   sendError: SendErrorFn,
@@ -130,18 +139,18 @@ export async function handleOcppCall(
 async function handleBootNotification(
   ws: WebSocket,
   entry: ConnectionEntry,
-  payload: any,
+  payload: OcppPayload,
   uniqueId: string,
   sendResult: SendFn,
   log: LogFn
 ) {
   const cpId = entry.chargePointId;
-  log(cpId, "BootNotification", payload?.chargePointModel || "");
+  log(cpId, "BootNotification", optStr(payload?.chargePointModel) || "");
 
   entry.state.bootTime = new Date();
-  entry.state.firmwareVersion = payload?.firmwareVersion;
-  entry.state.vendor = payload?.chargePointVendor;
-  entry.state.model = payload?.chargePointModel;
+  entry.state.firmwareVersion = optStr(payload?.firmwareVersion);
+  entry.state.vendor = optStr(payload?.chargePointVendor);
+  entry.state.model = optStr(payload?.chargePointModel);
   entry.state.status = "Online";
 
   // Load slot IDs from DB
@@ -188,16 +197,16 @@ async function handleHeartbeat(
 
 async function handleStatusNotification(
   entry: ConnectionEntry,
-  payload: any,
+  payload: OcppPayload,
   uniqueId: string,
   sendResult: SendFn,
   log: LogFn
 ) {
   const cpId = entry.chargePointId;
   const connectorId = Number(payload?.connectorId || 0);
-  const ocppStatus = payload?.status || "Available";
+  const ocppStatus = optStr(payload?.status) || "Available";
   const mapped = mapOcppStatus(ocppStatus);
-  const errorCode = payload?.errorCode || "NoError";
+  const errorCode = optStr(payload?.errorCode) || "NoError";
 
   log(cpId, `StatusNotification connector=${connectorId} -> ${ocppStatus} (${mapped})`);
 
@@ -250,7 +259,7 @@ async function handleStatusNotification(
 
 async function handleAuthorize(
   ws: WebSocket,
-  payload: any,
+  payload: OcppPayload,
   uniqueId: string,
   sendResult: SendFn
 ) {
@@ -267,7 +276,7 @@ async function handleAuthorize(
 async function handleStartTransaction(
   ws: WebSocket,
   entry: ConnectionEntry,
-  payload: any,
+  payload: OcppPayload,
   uniqueId: string,
   sendResult: SendFn,
   sendError: SendErrorFn,
@@ -359,7 +368,7 @@ async function handleStartTransaction(
 
 async function handleStopTransaction(
   entry: ConnectionEntry,
-  payload: any,
+  payload: OcppPayload,
   uniqueId: string,
   sendResult: SendFn,
   sendError: SendErrorFn,
@@ -384,8 +393,8 @@ async function handleStopTransaction(
       try {
         await finalizeSession(session.id, { energyKwhOverride: energyKwh });
         log(cpId, `StopTransaction (recovered) txn=${transactionId} energy=${energyKwh.toFixed(3)}kWh`);
-      } catch (e: any) {
-        log(cpId, `StopTransaction error: ${e?.message}`);
+      } catch (e: unknown) {
+        log(cpId, `StopTransaction error: ${errMsg(e)}`);
       }
       sendResult(entry.ws, uniqueId, { idTagInfo: { status: "Accepted" } });
       return;
@@ -403,8 +412,8 @@ async function handleStopTransaction(
   try {
     const result = await finalizeSession(info.sessionId, { energyKwhOverride: energyKwh });
     log(cpId, `StopTransaction txn=${transactionId} energy=${energyKwh.toFixed(3)}kWh amount=${result.amount}₫`);
-  } catch (e: any) {
-    log(cpId, `StopTransaction error: ${e?.message}`);
+  } catch (e: unknown) {
+    log(cpId, `StopTransaction error: ${errMsg(e)}`);
   }
 
   // Update state machine
@@ -431,18 +440,19 @@ export type TelemetrySample = {
 };
 
 /** Parse OCPP MeterValues → chỉ số mới nhất theo measurand, chuẩn hoá đơn vị rõ ràng. */
-export function parseTelemetry(payload: any): TelemetrySample {
+export function parseTelemetry(payload: unknown): TelemetrySample {
   const out: TelemetrySample = { energyWh: null, powerKw: null, socPercent: null, voltageV: null, currentA: null };
-  const values = payload?.meterValue;
+  const values = (payload as { meterValue?: unknown } | null | undefined)?.meterValue;
   if (!Array.isArray(values)) return out;
   for (const mv of values) {
-    const samples = mv?.sampledValue;
+    const samples = (mv as { sampledValue?: unknown } | null | undefined)?.sampledValue;
     if (!Array.isArray(samples)) continue;
     for (const s of samples) {
-      const v = Number(s?.value);
+      const sample = s as { value?: unknown; measurand?: unknown; unit?: unknown } | null | undefined;
+      const v = Number(sample?.value);
       if (!Number.isFinite(v)) continue;
-      const measurand = s?.measurand || "Energy.Active.Import.Register";
-      const unit = s?.unit;
+      const measurand = (typeof sample?.measurand === "string" && sample.measurand) || "Energy.Active.Import.Register";
+      const unit = typeof sample?.unit === "string" ? sample.unit : undefined;
       if (measurand === "Energy.Active.Import.Register") {
         const u = unit || "Wh";
         const wh = u === "kWh" ? v * 1000 : u === "Wh" ? v : NaN;
@@ -464,7 +474,7 @@ export function parseTelemetry(payload: any): TelemetrySample {
 }
 
 /** Parse OCPP MeterValues → Wh mới nhất. Trả null nếu payload không có số đọc được. */
-export function parseMeterWh(payload: any): number | null {
+export function parseMeterWh(payload: unknown): number | null {
   return parseTelemetry(payload).energyWh;
 }
 
@@ -473,7 +483,7 @@ const lastTelemetryWrite = new Map<number, number>();
 
 async function handleMeterValues(
   entry: ConnectionEntry,
-  payload: any,
+  payload: OcppPayload,
   uniqueId: string,
   sendResult: SendFn,
   log: LogFn
@@ -517,8 +527,8 @@ async function handleMeterValues(
               },
             }),
           ]);
-        } catch (e: any) {
-          log(entry.chargePointId, `telemetry persist error: ${e?.message}`);
+        } catch (e: unknown) {
+          log(entry.chargePointId, `telemetry persist error: ${errMsg(e)}`);
         }
       }
     }
@@ -532,7 +542,7 @@ async function handleMeterValues(
 
 async function handleReset(
   entry: ConnectionEntry,
-  payload: any,
+  payload: OcppPayload,
   uniqueId: string,
   sendResult: SendFn,
   log: LogFn
@@ -556,7 +566,7 @@ async function handleReset(
 
 async function handleUnlockConnector(
   entry: ConnectionEntry,
-  payload: any,
+  payload: OcppPayload,
   uniqueId: string,
   sendResult: SendFn,
   log: LogFn
@@ -594,7 +604,7 @@ async function handleUnlockConnector(
 
 async function handleChangeAvailability(
   entry: ConnectionEntry,
-  payload: any,
+  payload: OcppPayload,
   uniqueId: string,
   sendResult: SendFn,
   log: LogFn
@@ -652,28 +662,28 @@ async function handleGetDiagnostics(
 
 async function handleDiagnosticsStatusNotification(
   entry: ConnectionEntry,
-  payload: any,
+  payload: OcppPayload,
   uniqueId: string,
   sendResult: SendFn,
   log: LogFn
 ) {
-  log(entry.chargePointId, `DiagnosticsStatus: ${payload?.status}`);
+  log(entry.chargePointId, `DiagnosticsStatus: ${optStr(payload?.status) ?? ""}`);
   sendResult(entry.ws, uniqueId, {});
 }
 
 async function handleFirmwareStatusNotification(
   entry: ConnectionEntry,
-  payload: any,
+  payload: OcppPayload,
   uniqueId: string,
   sendResult: SendFn,
   log: LogFn
 ) {
   const cpId = entry.chargePointId;
-  const status = payload?.status;
-  log(cpId, `FirmwareStatus: ${status}`);
+  const status = optStr(payload?.status);
+  log(cpId, `FirmwareStatus: ${status ?? ""}`);
 
   if (status === "Installed") {
-    entry.state.firmwareVersion = payload?.firmwareVersion || entry.state.firmwareVersion;
+    entry.state.firmwareVersion = optStr(payload?.firmwareVersion) || entry.state.firmwareVersion;
   }
 
   sendResult(entry.ws, uniqueId, {});

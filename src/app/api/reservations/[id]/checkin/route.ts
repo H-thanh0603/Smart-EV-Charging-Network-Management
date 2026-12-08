@@ -53,8 +53,8 @@ export async function POST(req: NextRequest, props: { params: Promise<{ id: stri
       reservation: { ...reservation, status: "CONFIRMED" },
       session: result,
     });
-  } catch (e: any) {
-    if (e?.message === "ALREADY_CHECKED_IN")
+  } catch (e: unknown) {
+    if (e instanceof Error && e.message === "ALREADY_CHECKED_IN")
       return NextResponse.json({ error: "Đã check-in rồi" }, { status: 400 });
     if (e instanceof BillingError && e.message === "INSUFFICIENT_BALANCE")
       return NextResponse.json({ error: "Số dư ví không đủ để bắt đầu sạc — vui lòng nạp thêm" }, { status: 402 });

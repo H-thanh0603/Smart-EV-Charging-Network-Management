@@ -1,3 +1,4 @@
+import type { Prisma } from "@prisma/client";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireRole } from "@/lib/auth";
@@ -19,7 +20,7 @@ export async function GET(req: NextRequest) {
   });
   const stationIds = stations.map((s) => s.id);
 
-  const where: any = {
+  const where: Prisma.ChargingSessionWhereInput = {
     slot: { stationId: { in: stationIds } },
   };
   if (status !== "ALL") {

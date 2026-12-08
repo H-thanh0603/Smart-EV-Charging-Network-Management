@@ -40,8 +40,8 @@ export async function POST(req: NextRequest, props: { params: Promise<{ id: stri
       });
     });
     return NextResponse.json({ success: true, amount: invoice.amount });
-  } catch (e: any) {
-    if (e?.message === "NOT_REFUNDABLE")
+  } catch (e: unknown) {
+    if (e instanceof Error && e.message === "NOT_REFUNDABLE")
       return NextResponse.json({ error: "Hóa đơn không thể hoàn tiền" }, { status: 400 });
     return NextResponse.json({ error: "Lỗi hoàn tiền" }, { status: 500 });
   }

@@ -23,10 +23,11 @@ export async function POST(req: NextRequest, props: { params: Promise<{ id: stri
   let result;
   try {
     result = await finalizeSession(params.id);
-  } catch (e: any) {
-    if (e?.message === "SESSION_NOT_FOUND")
+  } catch (e: unknown) {
+    const msg = e instanceof Error ? e.message : String(e);
+    if (msg === "SESSION_NOT_FOUND")
       return NextResponse.json({ error: "Not found" }, { status: 404 });
-    if (e?.message === "SESSION_NOT_ACTIVE")
+    if (msg === "SESSION_NOT_ACTIVE")
       return NextResponse.json({ error: "Phiên đã kết thúc" }, { status: 400 });
     return NextResponse.json({ error: "Lỗi kết thúc phiên" }, { status: 500 });
   }
