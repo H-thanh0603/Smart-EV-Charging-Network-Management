@@ -92,7 +92,7 @@ export type FinalizeResult = {
  */
 export async function finalizeSession(
   sessionId: string,
-  opts?: { energyKwhOverride?: number }
+  opts?: { energyKwhOverride?: number; now?: Date }
 ): Promise<FinalizeResult> {
   const session = await prisma.chargingSession.findUnique({
     where: { id: sessionId },
@@ -101,7 +101,7 @@ export async function finalizeSession(
   if (!session) throw new Error("SESSION_NOT_FOUND");
   if (session.status !== "ACTIVE") throw new Error("SESSION_NOT_ACTIVE");
 
-  const endTime = new Date();
+  const endTime = opts?.now ?? new Date();
   const durationHours = Math.max(
     (endTime.getTime() - new Date(session.startTime).getTime()) / 3600000,
     0

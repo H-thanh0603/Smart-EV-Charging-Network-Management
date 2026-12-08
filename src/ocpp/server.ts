@@ -18,7 +18,7 @@ import { prisma } from "../lib/prisma";
 import { logger } from "../lib/logger";
 import { ConnectionManager, ConnectionEntry } from "./connection-manager";
 import { handleOcppCall, recoverTransactions, getActiveTransactionCount } from "./handlers";
-import { flushBuffer, getBufferStats, persistBuffer } from "./offline-buffer";
+import { bufferMessage, flushBuffer, rebufferMessage, getBufferStats, persistBuffer } from "./offline-buffer";
 import { isChargePointStale } from "./state-machine";
 
 if (existsSync(".env")) process.loadEnvFile(".env");
@@ -131,6 +131,9 @@ async function main() {
       } catch (e: unknown) {
         const msg = e instanceof Error ? e.message : String(e);
         log(cpId, `Error handling ${action}: ${msg}`);
+        if (action === "MeterValues" || action === "StopTransaction" || action === "StatusNotification") {
+          bufferMessage(cpId, action, payload);
+        }
         sendError(ws, uniqueId, "InternalError", msg || "error");
       }
     });
@@ -182,11 +185,22 @@ async function main() {
       entryRef = entry;
       log(chargePointId, `Connected — "${station.name}", ${slots.length} connectors`);
 
-      // Flush any buffered messages for this charge point
+      // Flush and replay buffered messages for this charge point on reconnect
       const buffered = flushBuffer(chargePointId);
       if (buffered.length > 0) {
         log(chargePointId, `Replaying ${buffered.length} buffered messages`);
-        // Messages will be replayed as charge point sends messages (BootNotification triggers sync)
+        for (const msg of buffered) {
+          try {
+            const payload =
+              msg.payload && typeof msg.payload === "object"
+                ? (msg.payload as Record<string, unknown>)
+                : undefined;
+            await handleOcppCall(ws, entry, msg.action, payload, `replay-${Date.now()}`, () => {}, () => {}, log);
+          } catch (replayErr: unknown) {
+            log(chargePointId, `Replay failed for ${msg.action}: ${replayErr instanceof Error ? replayErr.message : String(replayErr)}`);
+            rebufferMessage(msg);
+          }
+        }
       }
 
       resolveReady(entry);

@@ -11,27 +11,28 @@ const MAX_BUFFER_SIZE: f64 = 10_000.0;
 const MAX_RETRIES: f64 = 3.0;
 const PERSIST_SNAPSHOT_LIMIT: usize = 1_000;
 
+fn push_bounded(state: &Value, item: Value) -> Result<Value, String> {
+    let full = length_of(state)?.is_some_and(|x| x >= MAX_BUFFER_SIZE);
+    let kept = slice_state_range(state, usize::from(full), usize::MAX)?;
+    let mut out_state = spread_values(&kept)?;
+    out_state.push(item);
+    let dropped = if full {
+        nullish_to_null(index_zero(state))
+    } else {
+        Value::Null
+    };
+    Ok(transition(Value::Array(out_state), dropped))
+}
+
 /// Port of `appendBufferedMessage` (`src/ocpp/offline-buffer-core.ts:46`).
 pub fn append_buffered_message(state: Value, input: Value) -> Result<Value, String> {
-    let len = length_of(&state)?;
-    let full = len.is_some_and(|x| x >= MAX_BUFFER_SIZE);
-    let kept = slice_state_range(&state, usize::from(full), usize::MAX)?;
-
     let mut message = Map::new();
     for key in ["chargePointId", "action", "payload", "timestamp"] {
         let value = property(&input, key)?.unwrap_or_else(crate::js::undefined);
         message.insert(key.into(), value);
     }
     message.insert("retries".into(), crate::js::number(0.0));
-
-    let mut out_state = spread_values(&kept)?;
-    out_state.push(Value::Object(message));
-    let dropped = if full {
-        nullish_to_null(index_zero(&state))
-    } else {
-        Value::Null
-    };
-    Ok(transition(Value::Array(out_state), dropped))
+    push_bounded(&state, Value::Object(message))
 }
 
 /// Port of `flushBufferedMessages` (`src/ocpp/offline-buffer-core.ts:66`).
@@ -62,9 +63,10 @@ pub fn flush_buffered_messages(state: Value, charge_point_id: String) -> Result<
 pub fn rebuffer_buffered_message(state: Value, message: Value) -> Result<Value, String> {
     let retries = property(&message, "retries")?.unwrap_or_else(crate::js::undefined);
     if js_number(&retries) < MAX_RETRIES {
-        let mut out_state = spread_values(&state)?;
-        out_state.push(spread_message_with_retries(&message, plus_one(&retries)));
-        return Ok(transition(Value::Array(out_state), Value::Null));
+        return push_bounded(
+            &state,
+            spread_message_with_retries(&message, plus_one(&retries)),
+        );
     }
     let out_state = slice_state_range(&state, 0, usize::MAX)?;
     Ok(transition(out_state, message))

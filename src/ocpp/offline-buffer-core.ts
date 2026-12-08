@@ -80,17 +80,19 @@ export function flushBufferedMessages(
 }
 
 /**
- * Requeue a message after a failed replay. Retry count is represented in the
- * returned state instead of by mutating the input message.
+ * Requeue a message after a failed replay. Enforces MAX_BUFFER_SIZE (evicting
+ * oldest when full) and increments retries immutably without mutating input.
  */
 export function rebufferBufferedMessage(
   state: BufferedMessage[],
   message: BufferedMessage
 ): BufferTransition {
   if (message.retries < MAX_BUFFER_RETRIES) {
+    const full = state.length >= MAX_BUFFER_SIZE;
+    const kept = full ? state.slice(1) : state.slice();
     return {
-      state: [...state, { ...message, retries: message.retries + 1 }],
-      dropped: null,
+      state: [...kept, { ...message, retries: message.retries + 1 }],
+      dropped: full ? state[0] ?? null : null,
     };
   }
   return { state: state.slice(), dropped: message };

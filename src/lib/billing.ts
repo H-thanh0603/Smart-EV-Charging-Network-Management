@@ -39,7 +39,8 @@ export type SessionBilling = {
 export async function prepareSessionBilling(
   tx: Tx,
   userId: string,
-  stationId: string
+  stationId: string,
+  now: Date = new Date()
 ): Promise<SessionBilling> {
   await assertNoBillingBlock(tx, userId);
 
@@ -47,7 +48,8 @@ export async function prepareSessionBilling(
     tx.tariff.findMany({ where: { active: true } }),
     tx.station.findUnique({ where: { id: stationId }, select: { id: true } }),
   ]);
-  const hour = vnHour();
+  const hour = vnHour(now);
+  const vnDay = new Date(now.getTime() + 7 * 3600 * 1000).getUTCDay();
   const tariff = tariffs.find((t) => hour >= t.startHour && hour < t.endHour);
   const ratePerKwh = tariff?.ratePerKwh ?? 3210;
 
@@ -60,12 +62,13 @@ export async function prepareSessionBilling(
   ]);
   const pricing = calculateDynamicPricing({
     hour,
-    dayOfWeek: new Date().getDay(),
+    dayOfWeek: vnDay,
     isHoliday: false,
     activeSessionsAtStation: activeSessions,
     totalSlotsAtStation: totalSlots,
     baseRatePerKwh: ratePerKwh,
     isPeak: !!tariff?.isPeak,
+    now,
   });
   const multiplier = +(pricing.demandMultiplier * pricing.eventMultiplier).toFixed(2);
 

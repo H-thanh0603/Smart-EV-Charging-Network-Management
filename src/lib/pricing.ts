@@ -22,6 +22,8 @@ export interface PricingContext {
   totalSlotsAtStation: number; // tổng trụ tại trạm
   baseRatePerKwh: number; // từ Tariff
   isPeak: boolean; // từ Tariff
+  /** Optional deterministic clock (defaults to current time, evaluated in UTC+7 Vietnam TZ). */
+  now?: Date;
 }
 
 export interface DynamicPricingResult {
@@ -86,8 +88,9 @@ export function calculateDynamicPricing(context: PricingContext): DynamicPricing
     }
   }
 
-  // 2) Event pricing
-  const monthDay = `${String(new Date().getMonth() + 1).padStart(2, "0")}-${String(new Date().getDate()).padStart(2, "0")}`;
+  // 2) Event pricing (luôn tính theo lịch giờ Việt Nam UTC+7, bất biến theo TZ server)
+  const vnDate = new Date((context.now ?? new Date()).getTime() + 7 * 3600 * 1000);
+  const monthDay = `${String(vnDate.getUTCMonth() + 1).padStart(2, "0")}-${String(vnDate.getUTCDate()).padStart(2, "0")}`;
   const event = EVENT_PRICING[monthDay];
   if (event) {
     eventMultiplier = event.multiplier;

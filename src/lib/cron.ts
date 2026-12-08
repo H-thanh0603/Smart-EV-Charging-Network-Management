@@ -8,8 +8,7 @@ import { sweepOrphanHolds } from "./billing";
  * nhắc 15 phút và 5 phút trước giờ sạc. Nguồn duy nhất cho cả
  * /api/cron/reservation-reminder và scripts/cron-expire.ts.
  */
-export async function cronTick() {
-  const now = new Date();
+export async function cronTick(now: Date = new Date()) {
   const cutoff = new Date(now.getTime() - 15 * 60 * 1000);
   const NO_SHOW_FEE = 20_000; // VND
 
