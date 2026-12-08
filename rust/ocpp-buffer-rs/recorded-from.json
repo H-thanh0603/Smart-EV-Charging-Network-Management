@@ -1,14 +1,14 @@
 {
   "unit": "src/ocpp/offline-buffer-core.ts",
   "files": 1,
-  "fingerprint": "069def4f6f150603",
+  "fingerprint": "3b0f05762b03e3bb",
   "loosened": {
     "float_tolerance": null,
     "ignore_key_order": false
   },
-  "cases": 1036,
-  "cases_hash": "691078f21fe04561",
-  "generated": 1036,
+  "cases": 1129,
+  "cases_hash": "5a8023db736d4cb4",
+  "generated": 1129,
   "dropped": 0,
   "inapplicable": 0
 }

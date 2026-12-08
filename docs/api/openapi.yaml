@@ -5,7 +5,7 @@ info:
     API documentation for V-GREEN Smart EV Charging Network Management System.
     
     ## Authentication
-    All endpoints require JWT token in Authorization header: `Bearer <token>`
+    Web routes use HttpOnly JWT cookies (`ev_token` / `ev_refresh`) or `Authorization: Bearer <token>`; Agent `/api/v1/*` routes use `Authorization: Bearer <apiKey>`.
     
     ## Roles
     - `ADMIN` - Full system access
@@ -15,8 +15,8 @@ info:
     - `CUSTOMER` - End user
     
     ## Rate Limits
-    - API: 10 requests/second
-    - OCPP: 30 messages/second
+    - API default: 60 requests/minute (5/min login, 3/min register, 10/min topup, 20/min sessions, 5/min loyalty redeem)
+    - OCPP 1.6J WebSocket (separate server): 30 messages/second
   version: 1.0.0
   contact:
     name: V-GREEN Support
@@ -226,25 +226,6 @@ paths:
         '200':
           description: List of sessions
 
-  /api/sessions/start:
-    post:
-      tags: [Sessions]
-      summary: Start a charging session
-      security:
-        - bearerAuth: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [slotId, vehicleId]
-              properties:
-                slotId:
-                  type: string
-                vehicleId:
-                  type: string
-
   /api/sessions/{id}/stop:
     post:
       tags: [Sessions]
@@ -259,47 +240,6 @@ paths:
             type: string
 
   # ==================== PAYMENTS ====================
-  /api/payments:
-    get:
-      tags: [Payments]
-      summary: List payment transactions
-      security:
-        - bearerAuth: []
-      parameters:
-        - name: status
-          in: query
-          schema:
-            type: string
-            enum: [PENDING, PAID, FAILED, REFUNDED]
-        - name: method
-          in: query
-          schema:
-            type: string
-            enum: [WALLET, VNPAY, MOMO, CASH]
-
-  /api/payments/{id}/pay:
-    post:
-      tags: [Payments]
-      summary: Process payment
-      security:
-        - bearerAuth: []
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema:
-            type: string
-      requestBody:
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                method:
-                  type: string
-                  enum: [WALLET, VNPAY, MOMO]
-
-  # ==================== WALLET ====================
   /api/wallet:
     get:
       tags: [Wallet]
@@ -307,35 +247,6 @@ paths:
       security:
         - bearerAuth: []
 
-  /api/wallet/deposit:
-    post:
-      tags: [Wallet]
-      summary: Deposit funds
-      security:
-        - bearerAuth: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [amount, method]
-              properties:
-                amount:
-                  type: number
-                  minimum: 10000
-                method:
-                  type: string
-                  enum: [VNPAY, MOMO, BANK_TRANSFER]
-
-  /api/wallet/transactions:
-    get:
-      tags: [Wallet]
-      summary: List wallet transactions
-      security:
-        - bearerAuth: []
-
-  # ==================== ADMIN ====================
   /api/admin/stats:
     get:
       tags: [Admin]
@@ -509,24 +420,6 @@ paths:
         - bearerAuth: []
 
   # ==================== OCPP ====================
-  /ocpp/{chargePointId}:
-    get:
-      tags: [OCPP]
-      summary: OCPP 1.6 J WebSocket endpoint
-      description: |
-        WebSocket endpoint for OCPP 1.6 J communication.
-        
-        Supported messages:
-        - BootNotification
-        - Heartbeat
-        - Authorize
-        - StartTransaction
-        - StopTransaction
-        - MeterValues
-        - StatusNotification
-        - DiagnosticsStatusNotification
-        - FirmwareStatusNotification
-
   /api/health:
     get:
       tags: [OCPP]
@@ -536,31 +429,6 @@ paths:
           description: Service health status
 
   # ==================== REVIEWS ====================
-  /api/reviews:
-    get:
-      tags: [Reviews]
-      summary: List station reviews
-      parameters:
-        - name: stationId
-          in: query
-          schema:
-            type: string
-
-    post:
-      tags: [Reviews]
-      summary: Create a review
-      security:
-        - bearerAuth: []
-
-  # ==================== FLEETS ====================
-  /api/fleets:
-    get:
-      tags: [Fleets]
-      summary: List fleets
-      security:
-        - bearerAuth: []
-
-  # ==================== VOUCHERS ====================
   /api/vouchers:
     get:
       tags: [Vouchers]
@@ -568,14 +436,6 @@ paths:
       security:
         - bearerAuth: []
 
-  /api/vouchers/redeem:
-    post:
-      tags: [Vouchers]
-      summary: Redeem a voucher
-      security:
-        - bearerAuth: []
-
-  # ==================== LOYALTY ====================
   /api/loyalty:
     get:
       tags: [Loyalty]
@@ -733,6 +593,600 @@ paths:
           description: Reservation confirmed
         '410':
           description: Intent expired
+
+  /api/admin/audit:
+    get:
+      tags: [Admin]
+      summary: GET /api/admin/audit
+      responses:
+        "200": { description: OK }
+  /api/admin/fleets/{id}:
+    patch:
+      tags: [Admin]
+      summary: PATCH /api/admin/fleets/{id}
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: OK }
+    delete:
+      tags: [Admin]
+      summary: DELETE /api/admin/fleets/{id}
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: OK }
+  /api/admin/fleets:
+    get:
+      tags: [Admin]
+      summary: GET /api/admin/fleets
+      responses:
+        "200": { description: OK }
+    post:
+      tags: [Admin]
+      summary: POST /api/admin/fleets
+      responses:
+        "200": { description: OK }
+  /api/admin/loyalty:
+    get:
+      tags: [Admin]
+      summary: GET /api/admin/loyalty
+      responses:
+        "200": { description: OK }
+  /api/admin/payments:
+    get:
+      tags: [Admin]
+      summary: GET /api/admin/payments
+      responses:
+        "200": { description: OK }
+  /api/admin/revenue:
+    get:
+      tags: [Admin]
+      summary: GET /api/admin/revenue
+      responses:
+        "200": { description: OK }
+  /api/admin/reviews/{id}:
+    patch:
+      tags: [Admin]
+      summary: PATCH /api/admin/reviews/{id}
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: OK }
+    delete:
+      tags: [Admin]
+      summary: DELETE /api/admin/reviews/{id}
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: OK }
+  /api/admin/reviews:
+    get:
+      tags: [Admin]
+      summary: GET /api/admin/reviews
+      responses:
+        "200": { description: OK }
+  /api/advisor/smart:
+    get:
+      tags: [Stations]
+      summary: GET /api/advisor/smart
+      responses:
+        "200": { description: OK }
+  /api/apikeys/{id}:
+    delete:
+      tags: [Agent]
+      summary: DELETE /api/apikeys/{id}
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: OK }
+  /api/apikeys:
+    get:
+      tags: [Agent]
+      summary: GET /api/apikeys
+      responses:
+        "200": { description: OK }
+    post:
+      tags: [Agent]
+      summary: POST /api/apikeys
+      responses:
+        "200": { description: OK }
+  /api/auth/change-password:
+    post:
+      tags: [Auth]
+      summary: POST /api/auth/change-password
+      responses:
+        "200": { description: OK }
+  /api/auth/forgot-password:
+    post:
+      tags: [Auth]
+      summary: POST /api/auth/forgot-password
+      responses:
+        "200": { description: OK }
+  /api/auth/me:
+    get:
+      tags: [Auth]
+      summary: GET /api/auth/me
+      responses:
+        "200": { description: OK }
+    put:
+      tags: [Auth]
+      summary: PUT /api/auth/me
+      responses:
+        "200": { description: OK }
+  /api/auth/refresh:
+    post:
+      tags: [Auth]
+      summary: POST /api/auth/refresh
+      responses:
+        "200": { description: OK }
+  /api/auth/reset-password:
+    post:
+      tags: [Auth]
+      summary: POST /api/auth/reset-password
+      responses:
+        "200": { description: OK }
+  /api/auth/verify/confirm:
+    get:
+      tags: [Auth]
+      summary: GET /api/auth/verify/confirm
+      responses:
+        "200": { description: OK }
+  /api/auth/verify/send:
+    post:
+      tags: [Auth]
+      summary: POST /api/auth/verify/send
+      responses:
+        "200": { description: OK }
+  /api/cron/reservation-reminder:
+    get:
+      tags: [Admin]
+      summary: GET /api/cron/reservation-reminder
+      responses:
+        "200": { description: OK }
+  /api/health/ready:
+    get:
+      tags: [Admin]
+      summary: GET /api/health/ready
+      responses:
+        "200": { description: OK }
+  /api/invoices/{id}/einvoice:
+    get:
+      tags: [Payments]
+      summary: GET /api/invoices/{id}/einvoice
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: OK }
+  /api/invoices/{id}/pay:
+    post:
+      tags: [Payments]
+      summary: POST /api/invoices/{id}/pay
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: OK }
+  /api/invoices/{id}/pdf:
+    get:
+      tags: [Payments]
+      summary: GET /api/invoices/{id}/pdf
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: OK }
+  /api/invoices/{id}/refund:
+    post:
+      tags: [Payments]
+      summary: POST /api/invoices/{id}/refund
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: OK }
+  /api/invoices:
+    get:
+      tags: [Payments]
+      summary: GET /api/invoices
+      responses:
+        "200": { description: OK }
+  /api/maintenance/{id}:
+    put:
+      tags: [Maintenance]
+      summary: PUT /api/maintenance/{id}
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: OK }
+  /api/notifications/{id}/read:
+    post:
+      tags: [Users]
+      summary: POST /api/notifications/{id}/read
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: OK }
+  /api/notifications:
+    get:
+      tags: [Users]
+      summary: GET /api/notifications
+      responses:
+        "200": { description: OK }
+  /api/payments/vnpay/callback:
+    get:
+      tags: [Payments]
+      summary: GET /api/payments/vnpay/callback
+      responses:
+        "200": { description: OK }
+  /api/payments/vnpay/ipn:
+    get:
+      tags: [Payments]
+      summary: GET /api/payments/vnpay/ipn
+      responses:
+        "200": { description: OK }
+  /api/payments/vnpay/return:
+    get:
+      tags: [Payments]
+      summary: GET /api/payments/vnpay/return
+      responses:
+        "200": { description: OK }
+  /api/push/subscribe:
+    post:
+      tags: [Users]
+      summary: POST /api/push/subscribe
+      responses:
+        "200": { description: OK }
+    delete:
+      tags: [Users]
+      summary: DELETE /api/push/subscribe
+      responses:
+        "200": { description: OK }
+  /api/push/test:
+    post:
+      tags: [Users]
+      summary: POST /api/push/test
+      responses:
+        "200": { description: OK }
+  /api/reservations/{id}/checkin:
+    post:
+      tags: [Sessions]
+      summary: POST /api/reservations/{id}/checkin
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: OK }
+  /api/reservations/{id}:
+    get:
+      tags: [Sessions]
+      summary: GET /api/reservations/{id}
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: OK }
+    put:
+      tags: [Sessions]
+      summary: PUT /api/reservations/{id}
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: OK }
+  /api/reservations/recurring/{id}:
+    delete:
+      tags: [Sessions]
+      summary: DELETE /api/reservations/recurring/{id}
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: OK }
+  /api/reservations/recurring:
+    get:
+      tags: [Sessions]
+      summary: GET /api/reservations/recurring
+      responses:
+        "200": { description: OK }
+    post:
+      tags: [Sessions]
+      summary: POST /api/reservations/recurring
+      responses:
+        "200": { description: OK }
+  /api/reservations:
+    get:
+      tags: [Sessions]
+      summary: GET /api/reservations
+      responses:
+        "200": { description: OK }
+    post:
+      tags: [Sessions]
+      summary: POST /api/reservations
+      responses:
+        "200": { description: OK }
+  /api/sessions/{id}:
+    get:
+      tags: [Sessions]
+      summary: GET /api/sessions/{id}
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: OK }
+  /api/sessions/{id}/start:
+    post:
+      tags: [Sessions]
+      summary: POST /api/sessions/{id}/start
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: OK }
+  /api/sessions/stats:
+    get:
+      tags: [Sessions]
+      summary: GET /api/sessions/stats
+      responses:
+        "200": { description: OK }
+  /api/slots/{id}:
+    get:
+      tags: [Stations]
+      summary: GET /api/slots/{id}
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: OK }
+    put:
+      tags: [Stations]
+      summary: PUT /api/slots/{id}
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: OK }
+    delete:
+      tags: [Stations]
+      summary: DELETE /api/slots/{id}
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: OK }
+  /api/slots/qr/{code}:
+    get:
+      tags: [Stations]
+      summary: GET /api/slots/qr/{code}
+      parameters:
+        - name: code
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: OK }
+  /api/slots:
+    get:
+      tags: [Stations]
+      summary: GET /api/slots
+      responses:
+        "200": { description: OK }
+    post:
+      tags: [Stations]
+      summary: POST /api/slots
+      responses:
+        "200": { description: OK }
+  /api/stations/{id}/pricing:
+    get:
+      tags: [Stations]
+      summary: GET /api/stations/{id}/pricing
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: OK }
+  /api/stations/{id}/reviews:
+    get:
+      tags: [Stations]
+      summary: GET /api/stations/{id}/reviews
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: OK }
+    post:
+      tags: [Stations]
+      summary: POST /api/stations/{id}/reviews
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: OK }
+  /api/stations/live:
+    get:
+      tags: [Stations]
+      summary: GET /api/stations/live
+      responses:
+        "200": { description: OK }
+  /api/stations/live/stream:
+    get:
+      tags: [Stations]
+      summary: GET /api/stations/live/stream
+      responses:
+        "200": { description: OK }
+  /api/stations/near:
+    get:
+      tags: [Stations]
+      summary: GET /api/stations/near
+      responses:
+        "200": { description: OK }
+  /api/stations/suggest:
+    get:
+      tags: [Stations]
+      summary: GET /api/stations/suggest
+      responses:
+        "200": { description: OK }
+  /api/tariffs/{id}:
+    put:
+      tags: [Admin]
+      summary: PUT /api/tariffs/{id}
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: OK }
+    delete:
+      tags: [Admin]
+      summary: DELETE /api/tariffs/{id}
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: OK }
+  /api/tariffs:
+    get:
+      tags: [Admin]
+      summary: GET /api/tariffs
+      responses:
+        "200": { description: OK }
+    post:
+      tags: [Admin]
+      summary: POST /api/tariffs
+      responses:
+        "200": { description: OK }
+  /api/vehicles:
+    get:
+      tags: [Users]
+      summary: GET /api/vehicles
+      responses:
+        "200": { description: OK }
+    post:
+      tags: [Users]
+      summary: POST /api/vehicles
+      responses:
+        "200": { description: OK }
+  /api/vouchers/{id}:
+    put:
+      tags: [Vouchers]
+      summary: PUT /api/vouchers/{id}
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: OK }
+    delete:
+      tags: [Vouchers]
+      summary: DELETE /api/vouchers/{id}
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: OK }
+  /api/vouchers/validate:
+    post:
+      tags: [Vouchers]
+      summary: POST /api/vouchers/validate
+      responses:
+        "200": { description: OK }
+  /api/wallet/topup:
+    post:
+      tags: [Wallet]
+      summary: POST /api/wallet/topup
+      responses:
+        "200": { description: OK }
+  /api/webhooks/{id}:
+    put:
+      tags: [Admin]
+      summary: PUT /api/webhooks/{id}
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: OK }
+    delete:
+      tags: [Admin]
+      summary: DELETE /api/webhooks/{id}
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: OK }
+  /api/webhooks:
+    get:
+      tags: [Admin]
+      summary: GET /api/webhooks
+      responses:
+        "200": { description: OK }
+    post:
+      tags: [Admin]
+      summary: POST /api/webhooks
+      responses:
+        "200": { description: OK }
 
 components:
   securitySchemes:

@@ -458,8 +458,8 @@ export function parseTelemetry(payload: unknown): TelemetrySample {
       const sample = s as { value?: unknown; measurand?: unknown; unit?: unknown } | null | undefined;
       const v = Number(sample?.value);
       if (!Number.isFinite(v)) continue;
-      const measurand = (typeof sample?.measurand === "string" && sample.measurand) || "Energy.Active.Import.Register";
-      const unit = typeof sample?.unit === "string" ? sample.unit : undefined;
+      const measurand: unknown = sample?.measurand || "Energy.Active.Import.Register";
+      const unit: unknown = sample?.unit;
       if (measurand === "Energy.Active.Import.Register") {
         const u = unit || "Wh";
         const wh = u === "kWh" ? v * 1000 : u === "Wh" ? v : NaN;
